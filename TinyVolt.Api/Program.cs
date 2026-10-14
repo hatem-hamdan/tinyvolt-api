@@ -1,0 +1,177 @@
+using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using TinyVolt.Api;
+using TinyVolt.Api.Middleware;
+using TinyVolt.Business;
+using TinyVolt.Business.Services;
+using TinyVolt.DataAccess;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
+    ?? throw new InvalidOperationException("The Jwt section is missing from appsettings.");
+
+if (jwtSettings.Key.Length < 32)
+{
+    throw new InvalidOperationException("Jwt:Key must be at least 32 characters.");
+}
+
+builder.Services.AddDbContext<TinyVoltContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("TinyVolt")));
+
+var googleSettings = builder.Configuration.GetSection("Google").Get<GoogleSettings>() ?? new GoogleSettings();
+var paypalSettings = builder.Configuration.GetSection("PayPal").Get<PayPalSettings>() ?? new PayPalSettings();
+
+builder.Services.AddSingleton(jwtSettings);
+builder.Services.AddSingleton(googleSettings);
+builder.Services.AddSingleton(paypalSettings);
+builder.Services.AddSingleton<JwtTokenGenerator>();
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<PayPalService>();
+builder.Services.AddScoped<ReturnService>();
+
+var limits = builder.Configuration.GetSection("RateLimiting").Get<RateLimitSettings>() ?? new RateLimitSettings();
+var window = TimeSpan.FromSeconds(Math.Max(1, limits.WindowSeconds));
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        var http = context.HttpContext;
+
+        if (http.Response.HasStarted)
+        {
+            return;
+        }
+
+        var env = http.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var log = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("RateLimit");
+        var line = "RATE " + http.Request.Method + " " + http.Request.Path + " ip=" + ClientIp.Of(http);
+        log.LogWarning("{Line}", line);
+        ApiLog.Write(env, line);
+        http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        http.Response.ContentType = "application/json";
+        await http.Response.WriteAsync("{\"message\":\"Too many requests. Wait a minute and try again.\"}", token);
+    };
+
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+    {
+        if (!http.Request.Path.StartsWithSegments("/api"))
+        {
+            return RateLimitPartition.GetNoLimiter("static");
+        }
+
+        return RateLimitPartition.GetFixedWindowLimiter(ClientIp.Of(http), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, limits.PermitLimit),
+            Window = window,
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("auth", http => Fixed(http, Math.Max(1, limits.AuthPermitLimit)));
+    options.AddPolicy("pay", http => Fixed(http, Math.Max(1, limits.PayPermitLimit)));
+    options.AddPolicy("returns", http => Fixed(http, Math.Max(1, limits.ReturnPermitLimit)));
+
+    RateLimitPartition<string> Fixed(HttpContext http, int permit)
+    {
+        return RateLimitPartition.GetFixedWindowLimiter(ClientIp.Of(http), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permit,
+            Window = window,
+            QueueLimit = 0
+        });
+    }
+});
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtSettings.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwtSettings.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Key))
+        };
+    });
+
+builder.Services.AddAuthorization();
+builder.Services.AddControllers();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("web", policy =>
+    {
+        policy.WithOrigins(origins)
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Paste the token from /api/auth/login."
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.UseForwardedHeaders();
+app.UseMiddleware<ExceptionMiddleware>();
+app.UseMiddleware<RequestLogMiddleware>();
+app.UseCors("web");
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapControllers();
+
+app.Run();

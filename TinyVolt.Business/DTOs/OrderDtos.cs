@@ -1,0 +1,162 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace TinyVolt.Business.DTOs;
+
+public class CreateOrderRequest
+{
+    [Required]
+    [StringLength(100, MinimumLength = 2)]
+    public string FullName { get; set; } = "";
+
+    [Required]
+    [StringLength(255, MinimumLength = 3)]
+    public string AddressLine { get; set; } = "";
+
+    [Required]
+    [StringLength(100, MinimumLength = 2)]
+    public string City { get; set; } = "";
+
+    [Required]
+    [StringLength(20, MinimumLength = 2)]
+    public string PostalCode { get; set; } = "";
+
+    [Required]
+    [StringLength(100, MinimumLength = 2)]
+    public string Country { get; set; } = "";
+
+    [Required]
+    [StringLength(30, MinimumLength = 7)]
+    public string Phone { get; set; } = "";
+
+    [StringLength(100)]
+    public string? Region { get; set; }
+
+    [Required]
+    [RegularExpression("USD|GBP")]
+    public string Currency { get; set; } = "";
+
+    [Required]
+    [MinLength(1)]
+    public List<CreateOrderItem> Items { get; set; } = new();
+}
+
+public class CapturePayPalRequest : CreateOrderRequest
+{
+    [Required]
+    [StringLength(40, MinimumLength = 8)]
+    public string PaypalOrderId { get; set; } = "";
+}
+
+public class CreateOrderItem
+{
+    public int VariantID { get; set; }
+
+    [Range(1, 10)]
+    public int Quantity { get; set; }
+}
+
+public class OrderDto
+{
+    public string OrderNumber { get; set; } = "";
+
+    public string FullName { get; set; } = "";
+
+    public string Email { get; set; } = "";
+
+    public string AddressLine { get; set; } = "";
+
+    public string City { get; set; } = "";
+
+    public string PostalCode { get; set; } = "";
+
+    public string Country { get; set; } = "";
+
+    public string? Phone { get; set; }
+
+    public string? Region { get; set; }
+
+    public string Currency { get; set; } = "";
+
+    public decimal ShippingAmount { get; set; }
+
+    public decimal Total { get; set; }
+
+    public string Status { get; set; } = "";
+
+    public string? TrackingNumber { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public List<OrderItemDto> Items { get; set; } = new();
+
+    public List<ReturnDto> Returns { get; set; } = new();
+}
+
+public class OrderItemDto
+{
+    public int OrderItemID { get; set; }
+
+    public string Color { get; set; } = "";
+
+    public string Capacity { get; set; } = "";
+
+    public int Quantity { get; set; }
+
+    public decimal UnitPrice { get; set; }
+
+    public decimal LineTotal { get; set; }
+}
+
+public class CreateReturnRequest
+{
+    [Required]
+    [StringLength(500, MinimumLength = 5)]
+    public string Reason { get; set; } = "";
+
+    [Required]
+    [MinLength(1)]
+    public List<CreateReturnItem> Items { get; set; } = new();
+}
+
+public class CreateReturnItem
+{
+    public int OrderItemID { get; set; }
+
+    [Range(1, 10)]
+    public int Quantity { get; set; }
+}
+
+public class ReturnDto
+{
+    public string ReturnNumber { get; set; } = "";
+
+    public string Status { get; set; } = "";
+
+    public string Reason { get; set; } = "";
+
+    public string Currency { get; set; } = "";
+
+    public decimal Amount { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public List<ReturnItemDto> Items { get; set; } = new();
+}
+
+public class ReturnItemDto
+{
+    public int OrderItemID { get; set; }
+
+    public string Color { get; set; } = "";
+
+    public string Capacity { get; set; } = "";
+
+    public int Quantity { get; set; }
+}
+
+public class ReturnAdminDto : ReturnDto
+{
+    public string OrderNumber { get; set; } = "";
+
+    public string Email { get; set; } = "";
+}

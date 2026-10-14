@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: tinyvolt-api
+    runtime: docker
+    region: ohio
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__TinyVolt
+        sync: false
+      - key: Jwt__Key
+        sync: false
+      - key: Jwt__Issuer
+        value: TinyVolt.Api
+      - key: Jwt__Audience
+        value: TinyVolt.Web
+      - key: Google__ClientId
+        sync: false
+      - key: PayPal__ClientId
+        sync: false
+      - key: PayPal__Secret
+        sync: false
+      - key: PayPal__Mode
+        value: sandbox

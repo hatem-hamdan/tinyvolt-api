@@ -1,0 +1,278 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using TinyVolt.Business.DTOs;
+using TinyVolt.DataAccess;
+
+namespace TinyVolt.Business.Services;
+
+public class OrderService
+{
+    private readonly TinyVoltContext _db;
+    private readonly ILogger<OrderService> _log;
+
+    public OrderService(TinyVoltContext db, ILogger<OrderService> log)
+    {
+        _db = db;
+        _log = log;
+    }
+
+    public async Task<(decimal? Total, string? Error)> QuoteAsync(int userId, CreateOrderRequest request)
+    {
+        var (order, error) = await BuildAsync(userId, request);
+
+        return (order?.Total, error);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> SavePaidAsync(int userId, CreateOrderRequest request, string paypalOrderId)
+    {
+        var existing = await _db.Orders
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.PaypalOrderId == paypalOrderId);
+
+        if (existing is not null)
+        {
+            return existing.UserID == userId
+                ? (ToDto(existing), null)
+                : (null, "This payment is already used.");
+        }
+
+        var (order, error) = await BuildAsync(userId, request);
+
+        if (order is null)
+        {
+            return (null, error);
+        }
+
+        order.PaypalOrderId = paypalOrderId;
+        _db.Orders.Add(order);
+        await _db.SaveChangesAsync();
+        _log.LogInformation("Order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
+
+        return (ToDto(order), null);
+    }
+
+    private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.UserID == userId);
+
+        if (user is null)
+        {
+            return (null, "User not found.");
+        }
+
+        var quantities = request.Items
+            .GroupBy(i => i.VariantID)
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+
+        var variants = await _db.Variants
+            .Where(v => quantities.Keys.Contains(v.VariantID))
+            .ToListAsync();
+
+        if (variants.Count != quantities.Count)
+        {
+            return (null, "One or more items are no longer available.");
+        }
+
+        if (quantities.Values.Any(q => q > 10))
+        {
+            return (null, "You can order up to 10 of each item.");
+        }
+
+        var country = request.Country.Trim();
+        var region = string.IsNullOrWhiteSpace(request.Region) ? null : request.Region.Trim();
+
+        if (country == "United States")
+        {
+            if (request.Currency != "USD")
+            {
+                return (null, "United States orders are charged in USD.");
+            }
+
+            if (region is null)
+            {
+                return (null, "Choose a state.");
+            }
+        }
+        else if (country == "United Kingdom")
+        {
+            if (request.Currency != "GBP")
+            {
+                return (null, "United Kingdom orders are charged in GBP.");
+            }
+        }
+        else
+        {
+            return (null, "We currently ship to the United States and the United Kingdom.");
+        }
+
+        var order = new Order
+        {
+            OrderNumber = await NewOrderNumberAsync(),
+            UserID = user.UserID,
+            FullName = request.FullName.Trim(),
+            Email = user.Email,
+            Phone = request.Phone.Trim(),
+            AddressLine = request.AddressLine.Trim(),
+            City = request.City.Trim(),
+            Region = region,
+            PostalCode = request.PostalCode.Trim(),
+            Country = country,
+            Currency = request.Currency,
+            Status = "Placed",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        foreach (var variant in variants)
+        {
+            var quantity = quantities[variant.VariantID];
+            var unitPrice = request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
+
+            order.Items.Add(new OrderItem
+            {
+                VariantID = variant.VariantID,
+                Color = variant.Color,
+                Capacity = variant.Capacity,
+                Quantity = quantity,
+                UnitPrice = unitPrice,
+                LineTotal = unitPrice * quantity
+            });
+        }
+
+        var itemTotal = order.Items.Sum(i => i.LineTotal);
+        var units = order.Items.Sum(i => i.Quantity);
+        order.ShippingAmount = units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
+        order.Total = itemTotal + order.ShippingAmount;
+
+        return (order, null);
+    }
+
+    public async Task<List<OrderDto>> GetForUserAsync(int userId)
+    {
+        var orders = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .Where(o => o.UserID == userId)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+
+        return orders.Select(ToDto).ToList();
+    }
+
+    public async Task<OrderDto?> GetByNumberAsync(int userId, string orderNumber)
+    {
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == orderNumber && o.UserID == userId);
+
+        return order is null ? null : ToDto(order);
+    }
+
+    private async Task<string> NewOrderNumberAsync()
+    {
+        while (true)
+        {
+            var number = "TV-" + RandomNumberGenerator.GetInt32(0, 100_000_000).ToString("D8");
+
+            if (!await _db.Orders.AnyAsync(o => o.OrderNumber == number))
+            {
+                return number;
+            }
+        }
+    }
+
+    private static OrderDto ToDto(Order order) => new()
+    {
+        OrderNumber = order.OrderNumber,
+        FullName = order.FullName,
+        Email = order.Email,
+        AddressLine = order.AddressLine,
+        City = order.City,
+        PostalCode = order.PostalCode,
+        Country = order.Country,
+        Phone = order.Phone,
+        Region = order.Region,
+        Currency = order.Currency,
+        ShippingAmount = order.ShippingAmount,
+        Total = order.Total,
+        Status = order.Status,
+        TrackingNumber = order.TrackingNumber,
+        CreatedAt = order.CreatedAt,
+        Items = order.Items
+            .OrderBy(i => i.OrderItemID)
+            .Select(i => new OrderItemDto
+            {
+                OrderItemID = i.OrderItemID,
+                Color = i.Color,
+                Capacity = i.Capacity,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice,
+                LineTotal = i.LineTotal
+            })
+            .ToList(),
+        Returns = (order.Returns ?? new List<ReturnRequest>())
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => MapReturn(order, r))
+            .ToList()
+    };
+
+    public static ReturnDto MapReturn(Order order, ReturnRequest request)
+    {
+        var items = request.Items
+            .Select(line =>
+            {
+                var item = order.Items.First(i => i.OrderItemID == line.OrderItemID);
+
+                return new ReturnItemDto
+                {
+                    OrderItemID = line.OrderItemID,
+                    Color = item.Color,
+                    Capacity = item.Capacity,
+                    Quantity = line.Quantity
+                };
+            })
+            .ToList();
+
+        return new ReturnDto
+        {
+            ReturnNumber = request.ReturnNumber,
+            Status = request.Status,
+            Reason = request.Reason,
+            Currency = order.Currency,
+            Amount = RefundAmount(order, request),
+            CreatedAt = request.CreatedAt,
+            Items = items
+        };
+    }
+
+    public static decimal RefundAmount(Order order, ReturnRequest request)
+    {
+        var amount = request.Items.Sum(line =>
+        {
+            var item = order.Items.First(i => i.OrderItemID == line.OrderItemID);
+            return item.UnitPrice * line.Quantity;
+        });
+
+        var closesOrder = order.Items.All(item =>
+        {
+            var already = order.Returns
+                .Where(r => r.Status == "Refunded" && r.ReturnID != request.ReturnID)
+                .SelectMany(r => r.Items)
+                .Where(i => i.OrderItemID == item.OrderItemID)
+                .Sum(i => i.Quantity);
+            var now = request.Items.Where(i => i.OrderItemID == item.OrderItemID).Sum(i => i.Quantity);
+
+            return already + now >= item.Quantity;
+        });
+
+        if (closesOrder)
+        {
+            amount += order.ShippingAmount;
+        }
+
+        return decimal.Round(amount, 2);
+    }
+}

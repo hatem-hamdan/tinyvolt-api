@@ -1,0 +1,136 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace TinyVolt.DataAccess;
+
+public class TinyVoltContext : DbContext
+{
+    public TinyVoltContext(DbContextOptions<TinyVoltContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<Variant> Variants => Set<Variant>();
+
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    public DbSet<ReturnRequest> Returns => Set<ReturnRequest>();
+
+    public DbSet<ReturnLine> ReturnItems => Set<ReturnLine>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.ToTable("Users");
+            entity.HasKey(e => e.UserID);
+            entity.Property(e => e.FullName).HasMaxLength(100);
+            entity.Property(e => e.Email).HasMaxLength(255).IsUnicode(false);
+            entity.Property(e => e.PasswordHash).HasMaxLength(255).IsUnicode(false);
+            entity.Property(e => e.Provider).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.Role).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.HasIndex(e => e.Email).IsUnique();
+        });
+
+        modelBuilder.Entity<Product>(entity =>
+        {
+            entity.ToTable("Products");
+            entity.HasKey(e => e.ProductID);
+            entity.Property(e => e.Name).HasMaxLength(150);
+            entity.Property(e => e.Description).HasMaxLength(1000);
+            entity.Property(e => e.Image1).HasMaxLength(500).IsUnicode(false);
+            entity.Property(e => e.Image2).HasMaxLength(500).IsUnicode(false);
+            entity.Property(e => e.Image3).HasMaxLength(500).IsUnicode(false);
+        });
+
+        modelBuilder.Entity<Variant>(entity =>
+        {
+            entity.ToTable("Variants");
+            entity.HasKey(e => e.VariantID);
+            entity.Property(e => e.Color).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.Capacity).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.PriceUSD).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.PriceGBP).HasColumnType("decimal(10, 2)");
+            entity.HasIndex(e => new { e.ProductID, e.Color, e.Capacity }).IsUnique();
+            entity.HasOne(e => e.Product)
+                .WithMany(e => e.Variants)
+                .HasForeignKey(e => e.ProductID);
+        });
+
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("Orders");
+            entity.HasKey(e => e.OrderID);
+            entity.Property(e => e.OrderNumber).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.FullName).HasMaxLength(100);
+            entity.Property(e => e.Email).HasMaxLength(255).IsUnicode(false);
+            entity.Property(e => e.AddressLine).HasMaxLength(255);
+            entity.Property(e => e.City).HasMaxLength(100);
+            entity.Property(e => e.PostalCode).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.Country).HasMaxLength(100);
+            entity.Property(e => e.Phone).HasMaxLength(30);
+            entity.Property(e => e.Region).HasMaxLength(100);
+            entity.Property(e => e.Currency).HasMaxLength(3).IsUnicode(false).IsFixedLength();
+            entity.Property(e => e.ShippingAmount).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.Total).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.TrackingNumber).HasMaxLength(50).IsUnicode(false);
+            entity.Property(e => e.PaypalOrderId).HasMaxLength(40).IsUnicode(false);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.HasIndex(e => e.OrderNumber).IsUnique();
+            entity.HasOne(e => e.User)
+                .WithMany(e => e.Orders)
+                .HasForeignKey(e => e.UserID);
+        });
+
+        modelBuilder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("OrderItems");
+            entity.HasKey(e => e.OrderItemID);
+            entity.Property(e => e.Color).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.Capacity).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.UnitPrice).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.LineTotal).HasColumnType("decimal(10, 2)");
+            entity.HasOne(e => e.Order)
+                .WithMany(e => e.Items)
+                .HasForeignKey(e => e.OrderID);
+            entity.HasOne(e => e.Variant)
+                .WithMany(e => e.OrderItems)
+                .HasForeignKey(e => e.VariantID);
+        });
+
+        modelBuilder.Entity<ReturnRequest>(entity =>
+        {
+            entity.ToTable("Returns");
+            entity.HasKey(e => e.ReturnID);
+            entity.Property(e => e.ReturnNumber).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.Reason).HasMaxLength(500);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
+            entity.HasIndex(e => e.ReturnNumber).IsUnique();
+            entity.HasOne(e => e.Order)
+                .WithMany(e => e.Returns)
+                .HasForeignKey(e => e.OrderID);
+        });
+
+        modelBuilder.Entity<ReturnLine>(entity =>
+        {
+            entity.ToTable("ReturnItems");
+            entity.HasKey(e => e.ReturnItemID);
+            entity.HasIndex(e => new { e.ReturnID, e.OrderItemID }).IsUnique();
+            entity.HasOne(e => e.Return)
+                .WithMany(e => e.Items)
+                .HasForeignKey(e => e.ReturnID);
+            entity.HasOne(e => e.OrderItem)
+                .WithMany()
+                .HasForeignKey(e => e.OrderItemID);
+        });
+    }
+}
