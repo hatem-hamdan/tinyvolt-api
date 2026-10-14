@@ -138,6 +138,34 @@ public class ReturnLine
     public OrderItem OrderItem { get; set; } = null!;
 }
 
+public class Visit
+{
+    public int VisitID { get; set; }
+
+    public string IpAddress { get; set; } = "";
+
+    public DateTime CreatedAt { get; set; }
+}
+
+public class CartEvent
+{
+    public int CartEventID { get; set; }
+
+    public int? UserID { get; set; }
+
+    public int VariantID { get; set; }
+
+    public int Quantity { get; set; }
+
+    public string? IpAddress { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public User? User { get; set; }
+
+    public Variant Variant { get; set; } = null!;
+}
+
 public class OrderItem
 {
     public int OrderItemID { get; set; }

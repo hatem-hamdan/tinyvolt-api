@@ -23,6 +23,10 @@ public class TinyVoltContext : DbContext
 
     public DbSet<ReturnLine> ReturnItems => Set<ReturnLine>();
 
+    public DbSet<Visit> Visits => Set<Visit>();
+
+    public DbSet<CartEvent> CartEvents => Set<CartEvent>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -131,6 +135,28 @@ public class TinyVoltContext : DbContext
             entity.HasOne(e => e.OrderItem)
                 .WithMany()
                 .HasForeignKey(e => e.OrderItemID);
+        });
+
+        modelBuilder.Entity<Visit>(entity =>
+        {
+            entity.ToTable("Visits");
+            entity.HasKey(e => e.VisitID);
+            entity.Property(e => e.IpAddress).HasMaxLength(45).IsUnicode(false);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+        });
+
+        modelBuilder.Entity<CartEvent>(entity =>
+        {
+            entity.ToTable("CartEvents");
+            entity.HasKey(e => e.CartEventID);
+            entity.Property(e => e.IpAddress).HasMaxLength(45).IsUnicode(false);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserID);
+            entity.HasOne(e => e.Variant)
+                .WithMany()
+                .HasForeignKey(e => e.VariantID);
         });
     }
 }

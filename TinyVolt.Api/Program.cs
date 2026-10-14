@@ -38,6 +38,7 @@ builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<PayPalService>();
 builder.Services.AddScoped<ReturnService>();
+builder.Services.AddScoped<ActivityService>();
 
 var limits = builder.Configuration.GetSection("RateLimiting").Get<RateLimitSettings>() ?? new RateLimitSettings();
 var window = TimeSpan.FromSeconds(Math.Max(1, limits.WindowSeconds));
