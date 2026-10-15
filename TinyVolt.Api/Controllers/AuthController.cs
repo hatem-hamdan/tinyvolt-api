@@ -80,7 +80,13 @@ public class AuthController : ControllerBase
     [HttpPost("forgot")]
     public async Task<IActionResult> Forgot(ForgotPasswordRequest request)
     {
-        await _auth.RequestPasswordResetAsync(request.Email);
+        var sent = await _auth.RequestPasswordResetAsync(request.Email);
+
+        if (!sent)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Could not send the reset email. Try again in a minute." });
+        }
+
         return Ok(new { message = "If an account exists for that email, we sent a reset link. It expires in 30 minutes." });
     }
 

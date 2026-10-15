@@ -13,4 +13,8 @@ public class EmailSettings
     public string FromName { get; set; } = "TINYVOLT";
 
     public string SiteUrl { get; set; } = "https://tinyvolt-web-eight.vercel.app";
+
+    public string RelayUrl { get; set; } = "";
+
+    public string RelaySecret { get; set; } = "";
 }

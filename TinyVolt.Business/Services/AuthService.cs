@@ -116,14 +116,19 @@ public class AuthService
         return BuildResponse(user);
     }
 
-    public async Task RequestPasswordResetAsync(string email)
+    public async Task<bool> RequestPasswordResetAsync(string email)
     {
+        if (!_mail.IsConfigured)
+        {
+            return false;
+        }
+
         var normalized = email.Trim().ToLowerInvariant();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == normalized);
 
-        if (user is null || !_mail.IsConfigured)
+        if (user is null)
         {
-            return;
+            return true;
         }
 
         var since = DateTime.UtcNow.AddHours(-1);
@@ -132,7 +137,7 @@ public class AuthService
         if (recent >= 3)
         {
             _log.LogWarning("Password reset skipped because the hourly limit was reached.");
-            return;
+            return true;
         }
 
         var open = await _db.PasswordResets.Where(r => r.UserID == user.UserID && r.UsedAt == null).ToListAsync();
@@ -168,10 +173,12 @@ public class AuthService
         try
         {
             await _mail.SendAsync(user.Email, "Reset your TINYVOLT password", body);
+            return true;
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "Password reset email failed.");
+            return false;
         }
     }
 
