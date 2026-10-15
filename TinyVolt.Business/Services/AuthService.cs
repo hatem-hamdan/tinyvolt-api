@@ -165,14 +165,19 @@ public class AuthService
         var site = _email.SiteUrl.Trim().TrimEnd('/');
         var link = site + "/reset-password?token=" + Uri.EscapeDataString(token);
         var body =
-            "Reset your TINYVOLT password\n\n" +
-            "Open this link to choose a new password. It expires in 30 minutes and works once.\n\n" +
+            "Set a new TINYVOLT password\n\n" +
+            "Open this link. It expires in 30 minutes and works once.\n\n" +
             link + "\n\n" +
             "If you did not ask for this, you can ignore this email.";
+        var html =
+            "<p>Set a new TINYVOLT password.</p>" +
+            "<p><a href=\"" + link + "\">Set a new password</a></p>" +
+            "<p>This link expires in 30 minutes and works once.</p>" +
+            "<p>If you did not ask for this, you can ignore this email.</p>";
 
         try
         {
-            await _mail.SendAsync(user.Email, "Reset your TINYVOLT password", body);
+            await _mail.SendAsync(user.Email, "Set a new TINYVOLT password", body, html);
             return true;
         }
         catch (Exception ex)

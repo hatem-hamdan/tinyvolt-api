@@ -29,7 +29,7 @@ public class MailService
     private bool HasRelay =>
         !string.IsNullOrWhiteSpace(_email.RelayUrl) && !string.IsNullOrWhiteSpace(_email.RelaySecret);
 
-    public async Task SendAsync(string to, string subject, string body)
+    public async Task SendAsync(string to, string subject, string body, string? html = null)
     {
         if (!IsConfigured)
         {
@@ -38,21 +38,21 @@ public class MailService
 
         if (HasRelay)
         {
-            await SendViaRelayAsync(to, subject, body);
+            await SendViaRelayAsync(to, subject, body, html);
             return;
         }
 
-        await SendViaSmtpAsync(to, subject, body);
+        await SendViaSmtpAsync(to, subject, body, html);
     }
 
-    private async Task SendViaRelayAsync(string to, string subject, string body)
+    private async Task SendViaRelayAsync(string to, string subject, string body, string? html)
     {
         var client = _http.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(20);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, _email.RelayUrl.Trim());
         request.Headers.TryAddWithoutValidation("X-Reset-Secret", _email.RelaySecret);
-        request.Content = JsonContent.Create(new { to, subject, text = body });
+        request.Content = JsonContent.Create(new { to, subject, text = body, html });
 
         using var response = await client.SendAsync(request);
 
@@ -65,13 +65,19 @@ public class MailService
         _log.LogInformation("Sent password reset email.");
     }
 
-    private async Task SendViaSmtpAsync(string to, string subject, string body)
+    private async Task SendViaSmtpAsync(string to, string subject, string body, string? html)
     {
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(_email.FromName, _email.User.Trim()));
         message.To.Add(MailboxAddress.Parse(to));
         message.Subject = subject;
-        message.Body = new TextPart("plain") { Text = body };
+        var builder = new BodyBuilder { TextBody = body };
+        if (!string.IsNullOrWhiteSpace(html))
+        {
+            builder.HtmlBody = html;
+        }
+
+        message.Body = builder.ToMessageBody();
 
         using var client = new SmtpClient
         {
