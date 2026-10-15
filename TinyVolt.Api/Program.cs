@@ -159,16 +159,25 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<TinyVoltContext>();
-    await db.Database.ExecuteSqlRawAsync(
-        """
-        IF COL_LENGTH(N'dbo.Variants', N'Stock') IS NULL
-            EXEC(N'ALTER TABLE dbo.Variants ADD Stock int NOT NULL CONSTRAINT DF_Variants_Stock DEFAULT 0; UPDATE dbo.Variants SET Stock = 1 WHERE Color = N''Black'' AND Capacity IN (N''2000 mAh'', N''4000 mAh'');');
-        """);
-    await db.Database.ExecuteSqlRawAsync(
-        """
+    var connection = db.Database.GetDbConnection();
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = "SELECT COL_LENGTH(N'dbo.Variants', N'Stock')";
+    var column = await command.ExecuteScalarAsync();
+
+    if (column is null or DBNull)
+    {
+        command.CommandText = "ALTER TABLE dbo.Variants ADD Stock int NOT NULL CONSTRAINT DF_Variants_Stock DEFAULT 0";
+        await command.ExecuteNonQueryAsync();
+        command.CommandText = "UPDATE dbo.Variants SET Stock = 1 WHERE Color = N'Black' AND Capacity IN (N'2000 mAh', N'4000 mAh')";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    command.CommandText = """
         IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Variants_Stock')
-            ALTER TABLE dbo.Variants ADD CONSTRAINT CK_Variants_Stock CHECK (Stock >= 0);
-        """);
+            ALTER TABLE dbo.Variants ADD CONSTRAINT CK_Variants_Stock CHECK (Stock >= 0)
+        """;
+    await command.ExecuteNonQueryAsync();
 }
 
 if (app.Environment.IsDevelopment())
