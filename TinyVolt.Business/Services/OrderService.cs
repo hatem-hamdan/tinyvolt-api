@@ -79,9 +79,9 @@ public class OrderService
             return (null, "That color is sold out.");
         }
 
-        if (quantities.Values.Any(q => q > 10))
+        if (quantities.Values.Any(q => q > 1))
         {
-            return (null, "You can order up to 10 of each item.");
+            return (null, "Only 1 of each item is available.");
         }
 
         var country = request.Country.Trim();
