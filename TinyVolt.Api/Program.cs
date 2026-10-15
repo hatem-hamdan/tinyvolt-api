@@ -27,12 +27,15 @@ builder.Services.AddDbContext<TinyVoltContext>(options =>
 
 var googleSettings = builder.Configuration.GetSection("Google").Get<GoogleSettings>() ?? new GoogleSettings();
 var paypalSettings = builder.Configuration.GetSection("PayPal").Get<PayPalSettings>() ?? new PayPalSettings();
+var emailSettings = builder.Configuration.GetSection("Email").Get<EmailSettings>() ?? new EmailSettings();
 
 builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddSingleton(googleSettings);
 builder.Services.AddSingleton(paypalSettings);
+builder.Services.AddSingleton(emailSettings);
 builder.Services.AddSingleton<JwtTokenGenerator>();
 builder.Services.AddHttpClient();
+builder.Services.AddScoped<MailService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<OrderService>();
@@ -177,6 +180,28 @@ await using (var scope = app.Services.CreateAsyncScope())
     command.CommandText = """
         IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Variants_Stock')
             ALTER TABLE dbo.Variants ADD CONSTRAINT CK_Variants_Stock CHECK (Stock >= 0)
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF OBJECT_ID(N'dbo.PasswordResets', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.PasswordResets (
+                ResetID int IDENTITY(1,1) NOT NULL CONSTRAINT PK_PasswordResets PRIMARY KEY,
+                UserID int NOT NULL,
+                TokenHash char(64) NOT NULL,
+                ExpiresAt datetime NOT NULL,
+                UsedAt datetime NULL,
+                CreatedAt datetime NOT NULL,
+                CONSTRAINT FK_PasswordResets_Users FOREIGN KEY (UserID) REFERENCES dbo.Users(UserID)
+            );
+        END
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PasswordResets_TokenHash' AND object_id = OBJECT_ID(N'dbo.PasswordResets'))
+            CREATE UNIQUE INDEX UX_PasswordResets_TokenHash ON dbo.PasswordResets(TokenHash)
         """;
     await command.ExecuteNonQueryAsync();
 }

@@ -34,6 +34,25 @@ public class GoogleLoginRequest
     public string IdToken { get; set; } = "";
 }
 
+public class ForgotPasswordRequest
+{
+    [Required]
+    [EmailAddress]
+    [StringLength(255)]
+    public string Email { get; set; } = "";
+}
+
+public class ResetPasswordRequest
+{
+    [Required]
+    [StringLength(200, MinimumLength = 20)]
+    public string Token { get; set; } = "";
+
+    [Required]
+    [StringLength(100, MinimumLength = 8)]
+    public string Password { get; set; } = "";
+}
+
 public class UserDto
 {
     public int UserID { get; set; }

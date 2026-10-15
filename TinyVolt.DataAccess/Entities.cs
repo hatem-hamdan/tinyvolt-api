@@ -17,6 +17,25 @@ public class User
     public DateTime CreatedAt { get; set; }
 
     public ICollection<Order> Orders { get; set; } = new List<Order>();
+
+    public ICollection<PasswordReset> PasswordResets { get; set; } = new List<PasswordReset>();
+}
+
+public class PasswordReset
+{
+    public int ResetID { get; set; }
+
+    public int UserID { get; set; }
+
+    public string TokenHash { get; set; } = "";
+
+    public DateTime ExpiresAt { get; set; }
+
+    public DateTime? UsedAt { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public User User { get; set; } = null!;
 }
 
 public class Product

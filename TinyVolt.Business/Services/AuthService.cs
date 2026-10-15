@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Google.Apis.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,13 +13,23 @@ public class AuthService
     private readonly TinyVoltContext _db;
     private readonly JwtTokenGenerator _jwt;
     private readonly GoogleSettings _google;
+    private readonly EmailSettings _email;
+    private readonly MailService _mail;
     private readonly ILogger<AuthService> _log;
 
-    public AuthService(TinyVoltContext db, JwtTokenGenerator jwt, GoogleSettings google, ILogger<AuthService> log)
+    public AuthService(
+        TinyVoltContext db,
+        JwtTokenGenerator jwt,
+        GoogleSettings google,
+        EmailSettings email,
+        MailService mail,
+        ILogger<AuthService> log)
     {
         _db = db;
         _jwt = jwt;
         _google = google;
+        _email = email;
+        _mail = mail;
         _log = log;
     }
 
@@ -104,6 +116,99 @@ public class AuthService
         return BuildResponse(user);
     }
 
+    public async Task RequestPasswordResetAsync(string email)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == normalized);
+
+        if (user is null || !_mail.IsConfigured)
+        {
+            return;
+        }
+
+        var since = DateTime.UtcNow.AddHours(-1);
+        var recent = await _db.PasswordResets.CountAsync(r => r.UserID == user.UserID && r.CreatedAt >= since);
+
+        if (recent >= 3)
+        {
+            _log.LogWarning("Password reset skipped because the hourly limit was reached.");
+            return;
+        }
+
+        var open = await _db.PasswordResets.Where(r => r.UserID == user.UserID && r.UsedAt == null).ToListAsync();
+
+        foreach (var row in open)
+        {
+            row.UsedAt = DateTime.UtcNow;
+        }
+
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+
+        _db.PasswordResets.Add(new PasswordReset
+        {
+            UserID = user.UserID,
+            TokenHash = HashToken(token),
+            ExpiresAt = DateTime.UtcNow.AddMinutes(30),
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await _db.SaveChangesAsync();
+
+        var site = _email.SiteUrl.Trim().TrimEnd('/');
+        var link = site + "/reset-password?token=" + Uri.EscapeDataString(token);
+        var body =
+            "Reset your TINYVOLT password\n\n" +
+            "Open this link to choose a new password. It expires in 30 minutes and works once.\n\n" +
+            link + "\n\n" +
+            "If you did not ask for this, you can ignore this email.";
+
+        try
+        {
+            await _mail.SendAsync(user.Email, "Reset your TINYVOLT password", body);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Password reset email failed.");
+        }
+    }
+
+    public async Task<AuthResponse?> ResetPasswordAsync(string token, string password)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 200)
+        {
+            return null;
+        }
+
+        var hash = HashToken(token.Trim());
+        var row = await _db.PasswordResets
+            .Include(r => r.User)
+            .FirstOrDefaultAsync(r => r.TokenHash == hash && r.UsedAt == null && r.ExpiresAt > DateTime.UtcNow);
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        var now = DateTime.UtcNow;
+        row.UsedAt = now;
+        row.User.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
+
+        var others = await _db.PasswordResets
+            .Where(r => r.UserID == row.UserID && r.ResetID != row.ResetID && r.UsedAt == null)
+            .ToListAsync();
+
+        foreach (var other in others)
+        {
+            other.UsedAt = now;
+        }
+
+        await _db.SaveChangesAsync();
+        return BuildResponse(row.User);
+    }
+
     public async Task<UserDto?> GetUserAsync(int userId)
     {
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);
@@ -121,6 +226,12 @@ public class AuthService
             ExpiresAt = expiresAt,
             User = ToDto(user)
         };
+    }
+
+    private static string HashToken(string token)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(token));
+        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     private static UserDto ToDto(User user) => new()

@@ -76,6 +76,28 @@ public class AuthController : ControllerBase
         return Ok(result);
     }
 
+    [EnableRateLimiting("auth")]
+    [HttpPost("forgot")]
+    public async Task<IActionResult> Forgot(ForgotPasswordRequest request)
+    {
+        await _auth.RequestPasswordResetAsync(request.Email);
+        return Ok(new { message = "If an account exists for that email, we sent a reset link. It expires in 30 minutes." });
+    }
+
+    [EnableRateLimiting("auth")]
+    [HttpPost("reset")]
+    public async Task<IActionResult> Reset(ResetPasswordRequest request)
+    {
+        var result = await _auth.ResetPasswordAsync(request.Token, request.Password);
+
+        if (result is null)
+        {
+            return BadRequest(new { message = "This reset link is invalid or has expired." });
+        }
+
+        return Ok(result);
+    }
+
     [Authorize]
     [HttpGet("me")]
     public async Task<IActionResult> Me()

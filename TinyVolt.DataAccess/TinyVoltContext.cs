@@ -27,6 +27,8 @@ public class TinyVoltContext : DbContext
 
     public DbSet<CartEvent> CartEvents => Set<CartEvent>();
 
+    public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -158,6 +160,20 @@ public class TinyVoltContext : DbContext
             entity.HasOne(e => e.Variant)
                 .WithMany()
                 .HasForeignKey(e => e.VariantID);
+        });
+
+        modelBuilder.Entity<PasswordReset>(entity =>
+        {
+            entity.ToTable("PasswordResets");
+            entity.HasKey(e => e.ResetID);
+            entity.Property(e => e.TokenHash).HasMaxLength(64).IsUnicode(false).IsFixedLength();
+            entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
+            entity.Property(e => e.UsedAt).HasColumnType("datetime");
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.HasIndex(e => e.TokenHash).IsUnique();
+            entity.HasOne(e => e.User)
+                .WithMany(e => e.PasswordResets)
+                .HasForeignKey(e => e.UserID);
         });
     }
 }
