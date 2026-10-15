@@ -15,9 +15,17 @@ public class ActivityService
 
     public async Task RecordVisitAsync(string ipAddress)
     {
+        var ip = CleanIp(ipAddress);
+        var since = DateTime.UtcNow.AddHours(-6);
+
+        if (await _db.Visits.AnyAsync(v => v.IpAddress == ip && v.CreatedAt >= since))
+        {
+            return;
+        }
+
         _db.Visits.Add(new Visit
         {
-            IpAddress = CleanIp(ipAddress),
+            IpAddress = ip,
             CreatedAt = DateTime.UtcNow
         });
         await _db.SaveChangesAsync();
@@ -37,12 +45,21 @@ public class ActivityService
             userId = null;
         }
 
+        var ip = CleanIp(ipAddress);
+        var since = DateTime.UtcNow.AddHours(-1);
+        var recent = await _db.CartEvents.CountAsync(c => c.IpAddress == ip && c.CreatedAt >= since);
+
+        if (recent >= 20)
+        {
+            return (true, null);
+        }
+
         _db.CartEvents.Add(new CartEvent
         {
             UserID = userId,
             VariantID = request.VariantID,
             Quantity = request.Quantity,
-            IpAddress = CleanIp(ipAddress),
+            IpAddress = ip,
             CreatedAt = DateTime.UtcNow
         });
         await _db.SaveChangesAsync();

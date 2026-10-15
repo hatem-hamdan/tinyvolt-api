@@ -104,7 +104,7 @@ public class OrderService
                 return (null, "United States orders are charged in USD.");
             }
 
-            if (region is null)
+            if (region is null || !UsStates.All.Contains(region))
             {
                 return (null, "Choose a state.");
             }
@@ -288,6 +288,37 @@ public class OrderService
             amount += order.ShippingAmount;
         }
 
-        return decimal.Round(amount, 2);
+        var already = order.Returns
+            .Where(r => r.Status == "Refunded" && r.ReturnID != request.ReturnID)
+            .Sum(r => PaidOut(order, r));
+        var room = Math.Max(0, order.Total - already);
+
+        return decimal.Round(Math.Min(amount, room), 2);
+    }
+
+    private static decimal PaidOut(Order order, ReturnRequest request)
+    {
+        var amount = request.Items.Sum(line =>
+        {
+            var item = order.Items.First(i => i.OrderItemID == line.OrderItemID);
+            return item.UnitPrice * line.Quantity;
+        });
+        var closesOrder = order.Items.All(item =>
+        {
+            var kept = order.Returns
+                .Where(r => r.Status == "Refunded" && r.CreatedAt <= request.CreatedAt)
+                .SelectMany(r => r.Items)
+                .Where(i => i.OrderItemID == item.OrderItemID)
+                .Sum(i => i.Quantity);
+
+            return kept >= item.Quantity;
+        });
+
+        if (closesOrder)
+        {
+            amount += order.ShippingAmount;
+        }
+
+        return amount;
     }
 }

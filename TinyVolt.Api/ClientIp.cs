@@ -15,14 +15,13 @@ public static class ClientIp
         }
 
         var forwarded = http.Request.Headers["X-Forwarded-For"].ToString();
+        var parts = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        if (!string.IsNullOrWhiteSpace(forwarded))
+        for (var i = parts.Length - 1; i >= 0; i--)
         {
-            var first = forwarded.Split(',')[0].Trim();
-
-            if (first.Length is > 0 and <= 45)
+            if (IPAddress.TryParse(parts[i], out var parsed) && !IsPrivate(parsed))
             {
-                return first;
+                return parsed.ToString();
             }
         }
 
