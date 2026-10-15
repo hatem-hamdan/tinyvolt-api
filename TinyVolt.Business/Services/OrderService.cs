@@ -74,6 +74,11 @@ public class OrderService
             return (null, "One or more items are no longer available.");
         }
 
+        if (variants.Any(v => v.Color != "Black"))
+        {
+            return (null, "That color is sold out.");
+        }
+
         if (quantities.Values.Any(q => q > 10))
         {
             return (null, "You can order up to 10 of each item.");
