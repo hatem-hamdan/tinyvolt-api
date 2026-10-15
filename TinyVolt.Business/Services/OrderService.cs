@@ -44,9 +44,24 @@ public class OrderService
             return (null, error);
         }
 
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        foreach (var item in order.Items)
+        {
+            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
+
+            if (rows != 1)
+            {
+                await tx.RollbackAsync();
+                return (null, "That quantity is no longer available.");
+            }
+        }
+
         order.PaypalOrderId = paypalOrderId;
         _db.Orders.Add(order);
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
         _log.LogInformation("Order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
         return (ToDto(order), null);
@@ -74,14 +89,9 @@ public class OrderService
             return (null, "One or more items are no longer available.");
         }
 
-        if (variants.Any(v => v.Color != "Black"))
+        if (variants.Any(v => quantities[v.VariantID] > v.Stock))
         {
-            return (null, "That color is sold out.");
-        }
-
-        if (quantities.Values.Any(q => q > 1))
-        {
-            return (null, "Only 1 of each item is available.");
+            return (null, "That quantity is no longer available.");
         }
 
         var country = request.Country.Trim();

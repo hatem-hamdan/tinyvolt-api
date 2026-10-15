@@ -50,6 +50,8 @@ public class Variant
 
     public decimal PriceGBP { get; set; }
 
+    public int Stock { get; set; }
+
     public Product Product { get; set; } = null!;
 
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();

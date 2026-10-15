@@ -22,4 +22,6 @@ public class VariantDto
     public decimal PriceUSD { get; set; }
 
     public decimal PriceGBP { get; set; }
+
+    public int Stock { get; set; }
 }

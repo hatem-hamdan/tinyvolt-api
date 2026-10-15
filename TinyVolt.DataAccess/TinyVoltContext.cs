@@ -61,6 +61,7 @@ public class TinyVoltContext : DbContext
             entity.Property(e => e.Capacity).HasMaxLength(20).IsUnicode(false);
             entity.Property(e => e.PriceUSD).HasColumnType("decimal(10, 2)");
             entity.Property(e => e.PriceGBP).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.Stock).HasDefaultValue(0);
             entity.HasIndex(e => new { e.ProductID, e.Color, e.Capacity }).IsUnique();
             entity.HasOne(e => e.Product)
                 .WithMany(e => e.Variants)

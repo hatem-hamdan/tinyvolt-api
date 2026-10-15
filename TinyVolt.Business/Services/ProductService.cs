@@ -31,7 +31,8 @@ public class ProductService
                         Color = v.Color,
                         Capacity = v.Capacity,
                         PriceUSD = v.PriceUSD,
-                        PriceGBP = v.PriceGBP
+                        PriceGBP = v.PriceGBP,
+                        Stock = v.Stock
                     })
                     .ToList()
             })
