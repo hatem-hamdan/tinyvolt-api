@@ -43,6 +43,7 @@ public class CreateOrderRequest
 public class CapturePayPalRequest : CreateOrderRequest
 {
     [Required]
+    [RegularExpression("^[A-Za-z0-9]+$")]
     [StringLength(40, MinimumLength = 8)]
     public string PaypalOrderId { get; set; } = "";
 }

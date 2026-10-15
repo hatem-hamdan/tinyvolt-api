@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using TinyVolt.Business.DTOs;
@@ -64,6 +65,11 @@ public class PayPalService
 
     public async Task<(OrderDto? Order, string? Error)> CaptureAsync(int userId, CapturePayPalRequest request)
     {
+        if (!Regex.IsMatch(request.PaypalOrderId, "^[A-Za-z0-9]+$"))
+        {
+            return (null, "The PayPal payment does not match this order.");
+        }
+
         var (total, error) = await _orders.QuoteAsync(userId, request);
 
         if (total is null)
@@ -95,7 +101,23 @@ public class PayPalService
             return (null, "PayPal did not confirm the payment.");
         }
 
-        return await _orders.SavePaidAsync(userId, request, request.PaypalOrderId);
+        var (order, saveError) = await _orders.SavePaidAsync(userId, request, request.PaypalOrderId);
+
+        if (order is not null || saveError == "This payment is already used.")
+        {
+            return (order, saveError);
+        }
+
+        var (refunded, refundError) = await RefundAsync(request.PaypalOrderId, total.Value, request.Currency);
+        _log.LogError(
+            "PayPal {PaypalOrderId} was captured but the order was not saved. Refund succeeded: {Refunded}. {RefundError}",
+            request.PaypalOrderId,
+            refunded,
+            refundError);
+
+        return refunded
+            ? (null, saveError)
+            : (null, "The payment went through, but the order was not saved. Contact the store with your PayPal receipt.");
     }
 
     public async Task<(bool Ok, string? Error)> RefundAsync(string paypalOrderId, decimal amount, string currency)

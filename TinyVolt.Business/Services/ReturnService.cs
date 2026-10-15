@@ -216,9 +216,25 @@ public class ReturnService
             return (false, error);
         }
 
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        foreach (var line in row.Items)
+        {
+            var item = row.Order.Items.FirstOrDefault(i => i.OrderItemID == line.OrderItemID);
+
+            if (item is null)
+            {
+                continue;
+            }
+
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = Stock + {line.Quantity} WHERE VariantID = {item.VariantID}");
+        }
+
         row.Status = "Refunded";
         row.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
         _log.LogInformation("Return {ReturnNumber} refunded {Amount} {Currency}", returnNumber, amount, row.Order.Currency);
 
         return (true, null);
