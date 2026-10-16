@@ -174,7 +174,28 @@ public class TikTokEventsService
             message.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             using var response = await client.SendAsync(message, timeout.Token);
-            _log.LogInformation("TikTok {Event} responded {StatusCode}.", name, (int)response.StatusCode);
+            var text = await response.Content.ReadAsStringAsync(timeout.Token);
+            var tiktokCode = "";
+            var tiktokMessage = "";
+
+            try
+            {
+                var node = JsonNode.Parse(text);
+                tiktokCode = node?["code"]?.ToString() ?? "";
+                tiktokMessage = node?["message"]?.ToString() ?? "";
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                tiktokMessage = "unreadable";
+            }
+
+            _log.LogInformation(
+                "TikTok {Event} responded {StatusCode} code {TikTokCode} message {TikTokMessage}. Token length {TokenLength}.",
+                name,
+                (int)response.StatusCode,
+                tiktokCode,
+                tiktokMessage,
+                _settings.AccessToken.Length);
         }
         catch (Exception)
         {
