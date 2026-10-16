@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TinyVolt.Api;
 using TinyVolt.Business;
 using TinyVolt.Business.DTOs;
 using TinyVolt.Business.Services;
@@ -17,13 +18,15 @@ public class OrdersController : ControllerBase
     private readonly PayPalService _paypal;
     private readonly PayPalSettings _paypalSettings;
     private readonly ReturnService _returns;
+    private readonly TikTokEventsService _tiktok;
 
-    public OrdersController(OrderService orders, PayPalService paypal, PayPalSettings paypalSettings, ReturnService returns)
+    public OrdersController(OrderService orders, PayPalService paypal, PayPalSettings paypalSettings, ReturnService returns, TikTokEventsService tiktok)
     {
         _orders = orders;
         _paypal = paypal;
         _paypalSettings = paypalSettings;
         _returns = returns;
+        _tiktok = tiktok;
     }
 
     [EnableRateLimiting("pay")]
@@ -70,6 +73,14 @@ public class OrdersController : ControllerBase
         {
             return BadRequest(new { message = error });
         }
+
+        await _tiktok.SendPurchaseAsync(
+            order,
+            ClientIp.Of(HttpContext),
+            Request.Headers.UserAgent.ToString(),
+            request.Ttclid,
+            request.Ttp,
+            request.PageUrl);
 
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
     }
