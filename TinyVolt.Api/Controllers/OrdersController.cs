@@ -91,15 +91,34 @@ public class OrdersController : ControllerBase
     }
 
     [EnableRateLimiting("pay")]
-    [HttpPost("link-paid")]
-    public async Task<IActionResult> SaveLinkPaid(ConfirmLinkPaidRequest request)
+    [HttpPost("pending")]
+    public async Task<IActionResult> CreatePending(CreateOrderRequest request)
     {
         if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
 
-        var (order, error) = await _orders.SavePaidLinkAsync(userId, request, request.LinkPaymentId);
+        var (order, error) = await _orders.CreatePendingLinkAsync(userId, request);
+
+        if (order is null)
+        {
+            return BadRequest(new { message = error });
+        }
+
+        return Ok(order);
+    }
+
+    [EnableRateLimiting("pay")]
+    [HttpPost("pending/complete")]
+    public async Task<IActionResult> CompletePending()
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var (order, error) = await _orders.CompleteLatestPendingLinkAsync(userId);
 
         if (order is null)
         {

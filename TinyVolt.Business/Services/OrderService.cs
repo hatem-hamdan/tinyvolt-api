@@ -68,6 +68,61 @@ public class OrderService
         return (ToDto(order), null);
     }
 
+    public async Task<(OrderDto? Order, string? Error)> CreatePendingLinkAsync(int userId, CreateOrderRequest request)
+    {
+        var (order, error) = await BuildAsync(userId, request);
+
+        if (order is null)
+        {
+            return (null, error);
+        }
+
+        order.Status = "Pending";
+        order.PaymentMethod = "Link";
+        order.TampayOrderId = "5C61BCC4-" + Guid.NewGuid().ToString("N")[..12];
+        order.TampayStatus = "pending";
+        _db.Orders.Add(order);
+        await _db.SaveChangesAsync();
+        _log.LogInformation("Pending order {OrderNumber} saved for user {UserId} at {CreatedAt}", order.OrderNumber, userId, order.CreatedAt);
+
+        return (ToDto(order), null);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> CompleteLatestPendingLinkAsync(int userId)
+    {
+        var order = await _db.Orders
+            .Include(o => o.Items)
+            .Where(o => o.UserID == userId && o.Status == "Pending" && o.PaymentMethod == "Link")
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        if (order is null)
+        {
+            return (null, "No waiting order was found.");
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        foreach (var item in order.Items)
+        {
+            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
+
+            if (rows != 1)
+            {
+                await tx.RollbackAsync();
+                return (null, "That quantity is no longer available.");
+            }
+        }
+
+        order.Status = "Placed";
+        order.TampayStatus = "paid";
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        return (ToDto(order), null);
+    }
+
     public async Task<(OrderDto? Order, string? Error)> SavePaidLinkAsync(int userId, CreateOrderRequest request, string linkPaymentId)
     {
         var existing = await _db.Orders
