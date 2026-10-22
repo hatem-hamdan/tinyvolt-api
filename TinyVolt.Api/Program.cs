@@ -222,6 +222,92 @@ await using (var scope = app.Services.CreateAsyncScope())
             CREATE UNIQUE INDEX IX_Orders_TampayOrderId ON dbo.Orders (TampayOrderId) WHERE TampayOrderId IS NOT NULL;
         """;
     await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE name = N'CK_Orders_Status' AND definition NOT LIKE N'%Pending%'
+        )
+            ALTER TABLE dbo.Orders DROP CONSTRAINT CK_Orders_Status;
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Orders_Status')
+            ALTER TABLE dbo.Orders ADD CONSTRAINT CK_Orders_Status CHECK (
+                Status = 'Pending'
+                OR Status = 'Placed'
+                OR Status = 'Preparing'
+                OR Status = 'Shipped'
+                OR Status = 'Delivered'
+            );
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE name = N'CK_Variants_Color' AND definition NOT LIKE N'%Pink%'
+        )
+            ALTER TABLE dbo.Variants DROP CONSTRAINT CK_Variants_Color;
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Variants_Color')
+            ALTER TABLE dbo.Variants ADD CONSTRAINT CK_Variants_Color CHECK (
+                Color = 'Black' OR Color = 'White' OR Color = 'Pink'
+            );
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE name = N'CK_Variants_Capacity' AND definition NOT LIKE N'%1500 Lightning%'
+        )
+            ALTER TABLE dbo.Variants DROP CONSTRAINT CK_Variants_Capacity;
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Variants_Capacity')
+            ALTER TABLE dbo.Variants ADD CONSTRAINT CK_Variants_Capacity CHECK (
+                Capacity = '2000 mAh'
+                OR Capacity = '4000 mAh'
+                OR Capacity = '1500 Lightning'
+                OR Capacity = '1500 USB-C'
+            );
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF NOT EXISTS (SELECT 1 FROM dbo.Products WHERE Name = N'Mini Power Bank')
+            INSERT INTO dbo.Products (Name, Description)
+            VALUES (
+                N'Mini Power Bank',
+                N'A tiny 1500mAh emergency keychain charger with a built-in cable. Hang it on your keys or bag. Ready when your phone is low.'
+            );
+
+        DECLARE @MiniID int = (SELECT TOP (1) ProductID FROM dbo.Products WHERE Name = N'Mini Power Bank');
+
+        IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Black' AND Capacity = N'1500 Lightning')
+            INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
+            VALUES (@MiniID, N'Black', N'1500 Lightning', 12.99, 9.99, 10);
+
+        IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Black' AND Capacity = N'1500 USB-C')
+            INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
+            VALUES (@MiniID, N'Black', N'1500 USB-C', 12.99, 9.99, 10);
+
+        IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Pink' AND Capacity = N'1500 Lightning')
+            INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
+            VALUES (@MiniID, N'Pink', N'1500 Lightning', 12.99, 9.99, 10);
+
+        IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Pink' AND Capacity = N'1500 USB-C')
+            INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
+            VALUES (@MiniID, N'Pink', N'1500 USB-C', 12.99, 9.99, 10);
+        """;
+    await command.ExecuteNonQueryAsync();
 }
 
 if (app.Environment.IsDevelopment())
