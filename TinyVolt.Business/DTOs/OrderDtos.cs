@@ -57,11 +57,11 @@ public class CapturePayPalRequest : CreateOrderRequest
     public string? PageUrl { get; set; }
 }
 
-public class ConfirmTamPayRequest : CreateOrderRequest
+public class ConfirmLinkPaidRequest : CreateOrderRequest
 {
     [Required]
     [StringLength(80, MinimumLength = 4)]
-    public string TampayOrderId { get; set; } = "";
+    public string LinkPaymentId { get; set; } = "";
 }
 
 public class CreateOrderItem

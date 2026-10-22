@@ -29,14 +29,12 @@ var googleSettings = builder.Configuration.GetSection("Google").Get<GoogleSettin
 var paypalSettings = builder.Configuration.GetSection("PayPal").Get<PayPalSettings>() ?? new PayPalSettings();
 var emailSettings = builder.Configuration.GetSection("Email").Get<EmailSettings>() ?? new EmailSettings();
 var tiktokSettings = builder.Configuration.GetSection("TikTok").Get<TikTokSettings>() ?? new TikTokSettings();
-var tampaySettings = builder.Configuration.GetSection("TamPay").Get<TamPaySettings>() ?? new TamPaySettings();
 
 builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddSingleton(googleSettings);
 builder.Services.AddSingleton(paypalSettings);
 builder.Services.AddSingleton(emailSettings);
 builder.Services.AddSingleton(tiktokSettings);
-builder.Services.AddSingleton(tampaySettings);
 builder.Services.AddSingleton<JwtTokenGenerator>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<MailService>();
@@ -44,7 +42,6 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<PayPalService>();
-builder.Services.AddScoped<TamPayService>();
 builder.Services.AddScoped<ReturnService>();
 builder.Services.AddScoped<ActivityService>();
 builder.Services.AddScoped<TikTokEventsService>();

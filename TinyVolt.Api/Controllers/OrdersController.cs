@@ -17,8 +17,6 @@ public class OrdersController : ControllerBase
     private readonly OrderService _orders;
     private readonly PayPalService _paypal;
     private readonly PayPalSettings _paypalSettings;
-    private readonly TamPayService _tampay;
-    private readonly TamPaySettings _tampaySettings;
     private readonly ReturnService _returns;
     private readonly TikTokEventsService _tiktok;
 
@@ -26,16 +24,12 @@ public class OrdersController : ControllerBase
         OrderService orders,
         PayPalService paypal,
         PayPalSettings paypalSettings,
-        TamPayService tampay,
-        TamPaySettings tampaySettings,
         ReturnService returns,
         TikTokEventsService tiktok)
     {
         _orders = orders;
         _paypal = paypal;
         _paypalSettings = paypalSettings;
-        _tampay = tampay;
-        _tampaySettings = tampaySettings;
         _returns = returns;
         _tiktok = tiktok;
     }
@@ -97,44 +91,15 @@ public class OrdersController : ControllerBase
     }
 
     [EnableRateLimiting("pay")]
-    [HttpPost("tampay")]
-    public async Task<IActionResult> StartTamPay(CreateOrderRequest request)
+    [HttpPost("link-paid")]
+    public async Task<IActionResult> SaveLinkPaid(ConfirmLinkPaidRequest request)
     {
-        if (!_tampaySettings.IsConfigured)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Payment is not configured yet." });
-        }
-
         if (!TryGetUserId(out var userId))
         {
             return Unauthorized();
         }
 
-        var (url, tampayOrderId, error) = await _tampay.StartAsync(userId, request);
-
-        if (url is null)
-        {
-            return BadRequest(new { message = error });
-        }
-
-        return Ok(new { url, tampayOrderId });
-    }
-
-    [EnableRateLimiting("pay")]
-    [HttpPost("tampay/confirm")]
-    public async Task<IActionResult> ConfirmTamPay(ConfirmTamPayRequest request)
-    {
-        if (!_tampaySettings.IsConfigured)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Payment is not configured yet." });
-        }
-
-        if (!TryGetUserId(out var userId))
-        {
-            return Unauthorized();
-        }
-
-        var (order, error) = await _tampay.ConfirmAsync(userId, request);
+        var (order, error) = await _orders.SavePaidLinkAsync(userId, request, request.LinkPaymentId);
 
         if (order is null)
         {

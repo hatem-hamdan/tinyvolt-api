@@ -15,25 +15,18 @@ public class AuthController : ControllerBase
     private readonly AuthService _auth;
     private readonly GoogleSettings _google;
     private readonly PayPalSettings _paypal;
-    private readonly TamPaySettings _tampay;
 
-    public AuthController(AuthService auth, GoogleSettings google, PayPalSettings paypal, TamPaySettings tampay)
+    public AuthController(AuthService auth, GoogleSettings google, PayPalSettings paypal)
     {
         _auth = auth;
         _google = google;
         _paypal = paypal;
-        _tampay = tampay;
     }
 
     [HttpGet("config")]
     public IActionResult Config()
     {
-        return Ok(new
-        {
-            googleClientId = _google.ClientId,
-            paypalClientId = _paypal.ClientId,
-            tampayEnabled = _tampay.IsConfigured
-        });
+        return Ok(new { googleClientId = _google.ClientId, paypalClientId = _paypal.ClientId });
     }
 
     [EnableRateLimiting("auth")]

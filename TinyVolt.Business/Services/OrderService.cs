@@ -68,11 +68,11 @@ public class OrderService
         return (ToDto(order), null);
     }
 
-    public async Task<(OrderDto? Order, string? Error)> SavePaidTamPayAsync(int userId, CreateOrderRequest request, string tampayOrderId)
+    public async Task<(OrderDto? Order, string? Error)> SavePaidLinkAsync(int userId, CreateOrderRequest request, string linkPaymentId)
     {
         var existing = await _db.Orders
             .Include(o => o.Items)
-            .FirstOrDefaultAsync(o => o.TampayOrderId == tampayOrderId);
+            .FirstOrDefaultAsync(o => o.TampayOrderId == linkPaymentId);
 
         if (existing is not null)
         {
@@ -102,23 +102,15 @@ public class OrderService
             }
         }
 
-        order.PaymentMethod = "TamPay";
-        order.TampayOrderId = tampayOrderId;
+        order.PaymentMethod = "Link";
+        order.TampayOrderId = linkPaymentId;
         order.TampayStatus = "paid";
         _db.Orders.Add(order);
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
-        _log.LogInformation("Order {OrderNumber} saved for user {UserId} via TamPay total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
+        _log.LogInformation("Order {OrderNumber} saved for user {UserId} via payment link total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
         return (ToDto(order), null);
-    }
-
-    public async Task<string?> GetEmailAsync(int userId)
-    {
-        return await _db.Users
-            .Where(u => u.UserID == userId)
-            .Select(u => u.Email)
-            .FirstOrDefaultAsync();
     }
 
     private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)
