@@ -89,8 +89,14 @@ public class TinyVoltContext : DbContext
             entity.Property(e => e.Status).HasMaxLength(20).IsUnicode(false);
             entity.Property(e => e.TrackingNumber).HasMaxLength(50).IsUnicode(false);
             entity.Property(e => e.PaypalOrderId).HasMaxLength(40).IsUnicode(false);
+            entity.Property(e => e.PaymentMethod).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.TampayOrderId).HasMaxLength(80).IsUnicode(false);
+            entity.Property(e => e.TampayStatus).HasMaxLength(20).IsUnicode(false);
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.HasIndex(e => e.OrderNumber).IsUnique();
+            entity.HasIndex(e => e.TampayOrderId)
+                .IsUnique()
+                .HasFilter("[TampayOrderId] IS NOT NULL");
             entity.HasOne(e => e.User)
                 .WithMany(e => e.Orders)
                 .HasForeignKey(e => e.UserID);

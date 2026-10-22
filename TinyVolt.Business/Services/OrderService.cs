@@ -59,12 +59,66 @@ public class OrderService
         }
 
         order.PaypalOrderId = paypalOrderId;
+        order.PaymentMethod = "PayPal";
         _db.Orders.Add(order);
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
         _log.LogInformation("Order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
         return (ToDto(order), null);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> SavePaidTamPayAsync(int userId, CreateOrderRequest request, string tampayOrderId)
+    {
+        var existing = await _db.Orders
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.TampayOrderId == tampayOrderId);
+
+        if (existing is not null)
+        {
+            return existing.UserID == userId
+                ? (ToDto(existing), null)
+                : (null, "This payment is already used.");
+        }
+
+        var (order, error) = await BuildAsync(userId, request);
+
+        if (order is null)
+        {
+            return (null, error);
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        foreach (var item in order.Items)
+        {
+            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
+
+            if (rows != 1)
+            {
+                await tx.RollbackAsync();
+                return (null, "That quantity is no longer available.");
+            }
+        }
+
+        order.PaymentMethod = "TamPay";
+        order.TampayOrderId = tampayOrderId;
+        order.TampayStatus = "paid";
+        _db.Orders.Add(order);
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+        _log.LogInformation("Order {OrderNumber} saved for user {UserId} via TamPay total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
+
+        return (ToDto(order), null);
+    }
+
+    public async Task<string?> GetEmailAsync(int userId)
+    {
+        return await _db.Users
+            .Where(u => u.UserID == userId)
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync();
     }
 
     private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)

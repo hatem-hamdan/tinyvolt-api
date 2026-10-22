@@ -112,6 +112,12 @@ public class Order
 
     public string? PaypalOrderId { get; set; }
 
+    public string? PaymentMethod { get; set; }
+
+    public string? TampayOrderId { get; set; }
+
+    public string? TampayStatus { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public User User { get; set; } = null!;
