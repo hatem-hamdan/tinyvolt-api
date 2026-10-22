@@ -47,6 +47,7 @@ public class TamPayService
             ["currency"] = request.Currency,
             ["orderId"] = orderId,
             ["paymentMethod"] = _settings.PaymentMethod,
+            ["paymentMethodId"] = _settings.PaymentMethod,
             ["description"] = "TINYVOLT keychain power bank",
             ["buyerPaysFee"] = false,
             ["redirectUrl"] = redirect,
