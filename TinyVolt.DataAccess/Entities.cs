@@ -215,3 +215,10 @@ public class OrderItem
 
     public Variant Variant { get; set; } = null!;
 }
+
+public class StoreSetting
+{
+    public string SettingKey { get; set; } = "";
+
+    public string SettingValue { get; set; } = "";
+}

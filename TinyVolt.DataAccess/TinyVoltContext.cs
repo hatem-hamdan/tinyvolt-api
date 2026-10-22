@@ -29,6 +29,8 @@ public class TinyVoltContext : DbContext
 
     public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
 
+    public DbSet<StoreSetting> StoreSettings => Set<StoreSetting>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -180,6 +182,14 @@ public class TinyVoltContext : DbContext
             entity.HasOne(e => e.User)
                 .WithMany(e => e.PasswordResets)
                 .HasForeignKey(e => e.UserID);
+        });
+
+        modelBuilder.Entity<StoreSetting>(entity =>
+        {
+            entity.ToTable("StoreSettings");
+            entity.HasKey(e => e.SettingKey);
+            entity.Property(e => e.SettingKey).HasMaxLength(50).IsUnicode(false);
+            entity.Property(e => e.SettingValue).HasMaxLength(200);
         });
     }
 }

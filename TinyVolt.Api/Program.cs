@@ -45,6 +45,7 @@ builder.Services.AddScoped<PayPalService>();
 builder.Services.AddScoped<ReturnService>();
 builder.Services.AddScoped<ActivityService>();
 builder.Services.AddScoped<TikTokEventsService>();
+builder.Services.AddScoped<StorefrontService>();
 
 var limits = builder.Configuration.GetSection("RateLimiting").Get<RateLimitSettings>() ?? new RateLimitSettings();
 var window = TimeSpan.FromSeconds(Math.Max(1, limits.WindowSeconds));
@@ -306,6 +307,17 @@ await using (var scope = app.Services.CreateAsyncScope())
         IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Pink' AND Capacity = N'1500 USB-C')
             INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
             VALUES (@MiniID, N'Pink', N'1500 USB-C', 12.99, 9.99, 10);
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        IF OBJECT_ID(N'dbo.StoreSettings', N'U') IS NULL
+            CREATE TABLE dbo.StoreSettings (
+                SettingKey varchar(50) NOT NULL CONSTRAINT PK_StoreSettings PRIMARY KEY,
+                SettingValue nvarchar(200) NOT NULL
+            );
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'Storefront')
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'Storefront', N'main');
         """;
     await command.ExecuteNonQueryAsync();
 }
