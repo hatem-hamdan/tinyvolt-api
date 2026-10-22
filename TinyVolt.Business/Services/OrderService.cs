@@ -224,9 +224,9 @@ public class OrderService
                 return (null, "Saudi Arabia orders are charged in USD.");
             }
 
-            if (!SaudiCities.All.Contains(request.City.Trim()) || region is null)
+            if (!SaudiAddress.IsValid(region, request.City))
             {
-                return (null, "Enter your city and district.");
+                return (null, "Choose a Saudi region and a city in that region.");
             }
         }
         else
