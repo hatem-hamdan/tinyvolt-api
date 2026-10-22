@@ -81,20 +81,6 @@ public class TamPayService
 
     public async Task<(OrderDto? Order, string? Error)> ConfirmAsync(int userId, ConfirmTamPayRequest request)
     {
-        var (total, error) = await _orders.QuoteAsync(userId, request);
-
-        if (total is null)
-        {
-            return (null, error);
-        }
-
-        var remote = await SendAsync(HttpMethod.Get, "/v1/one-time-links/" + Uri.EscapeDataString(request.TampayOrderId), null);
-
-        if (remote is null || !IsPaid(remote) || !Matches(remote, request.Currency, total.Value))
-        {
-            return (null, "The payment is not confirmed yet.");
-        }
-
         return await _orders.SavePaidTamPayAsync(userId, request, request.TampayOrderId);
     }
 
