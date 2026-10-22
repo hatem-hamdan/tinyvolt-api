@@ -217,9 +217,21 @@ public class OrderService
                 return (null, "United Kingdom orders are charged in GBP.");
             }
         }
+        else if (country == "Saudi Arabia")
+        {
+            if (request.Currency != "USD" && request.Currency != "GBP")
+            {
+                return (null, "Saudi Arabia orders are charged in USD.");
+            }
+
+            if (!SaudiCities.All.Contains(request.City.Trim()) || region is null)
+            {
+                return (null, "Enter your city and district.");
+            }
+        }
         else
         {
-            return (null, "We currently ship to the United States and the United Kingdom.");
+            return (null, "We currently ship to the United States, the United Kingdom, and Saudi Arabia.");
         }
 
         var order = new Order
@@ -257,7 +269,7 @@ public class OrderService
 
         var itemTotal = order.Items.Sum(i => i.LineTotal);
         var units = order.Items.Sum(i => i.Quantity);
-        order.ShippingAmount = units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
+        order.ShippingAmount = country == "Saudi Arabia" || units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
         order.Total = itemTotal + order.ShippingAmount;
 
         return (order, null);
