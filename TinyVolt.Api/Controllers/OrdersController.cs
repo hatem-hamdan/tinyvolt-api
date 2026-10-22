@@ -91,6 +91,33 @@ public class OrdersController : ControllerBase
     }
 
     [EnableRateLimiting("pay")]
+    [HttpPost("cod")]
+    public async Task<IActionResult> CreateCod(CreateOrderRequest request)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var (order, error) = await _orders.CreateCodAsync(userId, request);
+
+        if (order is null)
+        {
+            return BadRequest(new { message = error });
+        }
+
+        await _tiktok.SendPurchaseAsync(
+            order,
+            ClientIp.Of(HttpContext),
+            Request.Headers.UserAgent.ToString(),
+            null,
+            null,
+            null);
+
+        return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
+    }
+
+    [EnableRateLimiting("pay")]
     [HttpPost("pending")]
     public async Task<IActionResult> CreatePending(CreateOrderRequest request)
     {

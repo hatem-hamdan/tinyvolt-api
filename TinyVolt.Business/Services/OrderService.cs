@@ -168,6 +168,39 @@ public class OrderService
         return (ToDto(order), null);
     }
 
+    public async Task<(OrderDto? Order, string? Error)> CreateCodAsync(int userId, CreateOrderRequest request)
+    {
+        var (order, error) = await BuildAsync(userId, request);
+
+        if (order is null)
+        {
+            return (null, error);
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        foreach (var item in order.Items)
+        {
+            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
+
+            if (rows != 1)
+            {
+                await tx.RollbackAsync();
+                return (null, "That quantity is no longer available.");
+            }
+        }
+
+        order.Status = "Placed";
+        order.PaymentMethod = "COD";
+        _db.Orders.Add(order);
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+        _log.LogInformation("COD order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
+
+        return (ToDto(order), null);
+    }
+
     private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.UserID == userId);
@@ -327,6 +360,7 @@ public class OrderService
         ShippingAmount = order.ShippingAmount,
         Total = order.Total,
         Status = order.Status,
+        PaymentMethod = order.PaymentMethod,
         TrackingNumber = order.TrackingNumber,
         CreatedAt = order.CreatedAt,
         Items = order.Items

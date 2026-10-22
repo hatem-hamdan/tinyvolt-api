@@ -100,6 +100,8 @@ public class OrderDto
 
     public string Status { get; set; } = "";
 
+    public string? PaymentMethod { get; set; }
+
     public string? TrackingNumber { get; set; }
 
     public DateTime CreatedAt { get; set; }
