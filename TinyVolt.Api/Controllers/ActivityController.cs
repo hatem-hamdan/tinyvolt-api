@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TinyVolt.Business.DTOs;
 using TinyVolt.Business.Services;
 using TinyVolt.Api;
@@ -7,6 +8,7 @@ using TinyVolt.Api;
 namespace TinyVolt.Api.Controllers;
 
 [ApiController]
+[EnableRateLimiting("activity")]
 [Route("api/activity")]
 public class ActivityController : ControllerBase
 {

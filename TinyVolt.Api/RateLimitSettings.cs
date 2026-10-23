@@ -10,5 +10,9 @@ public class RateLimitSettings
 
     public int ReturnPermitLimit { get; set; } = 6;
 
+    public int ActivityPermitLimit { get; set; } = 30;
+
+    public int AdminPermitLimit { get; set; } = 40;
+
     public int WindowSeconds { get; set; } = 60;
 }

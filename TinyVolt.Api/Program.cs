@@ -90,6 +90,8 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", http => Fixed(http, Math.Max(1, limits.AuthPermitLimit)));
     options.AddPolicy("pay", http => Fixed(http, Math.Max(1, limits.PayPermitLimit)));
     options.AddPolicy("returns", http => Fixed(http, Math.Max(1, limits.ReturnPermitLimit)));
+    options.AddPolicy("activity", http => Fixed(http, Math.Max(1, limits.ActivityPermitLimit)));
+    options.AddPolicy("admin", http => Fixed(http, Math.Max(1, limits.AdminPermitLimit)));
 
     RateLimitPartition<string> Fixed(HttpContext http, int permit)
     {

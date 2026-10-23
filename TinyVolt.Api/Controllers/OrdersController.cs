@@ -163,6 +163,7 @@ public class OrdersController : ControllerBase
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
     }
 
+    [EnableRateLimiting("activity")]
     [HttpGet]
     public async Task<IActionResult> GetMine()
     {

@@ -1,12 +1,14 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TinyVolt.Business.Services;
 
 namespace TinyVolt.Api.Controllers;
 
 [ApiController]
 [Authorize]
+[EnableRateLimiting("admin")]
 [Route("api/admin/orders")]
 public class AdminOrdersController : ControllerBase
 {

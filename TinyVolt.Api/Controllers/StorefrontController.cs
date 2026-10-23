@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TinyVolt.Business.Services;
 
 namespace TinyVolt.Api.Controllers;
@@ -23,6 +24,7 @@ public class StorefrontController : ControllerBase
     }
 
     [Authorize]
+    [EnableRateLimiting("admin")]
     [HttpPost]
     public async Task<IActionResult> Set([FromBody] StorefrontRequest request)
     {
