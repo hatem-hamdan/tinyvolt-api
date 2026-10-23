@@ -58,6 +58,7 @@ public class OrderService
             }
         }
 
+        _db.ChangeTracker.Clear();
         order.PaypalOrderId = paypalOrderId;
         order.PaymentMethod = "PayPal";
         _db.Orders.Add(order);
@@ -85,6 +86,7 @@ public class OrderService
             return (null, error);
         }
 
+        _db.ChangeTracker.Clear();
         order.Status = "Pending";
         order.PaymentMethod = "Link";
         order.TampayOrderId = "5C61BCC4-" + Guid.NewGuid().ToString("N")[..12];
@@ -179,6 +181,7 @@ public class OrderService
             }
         }
 
+        _db.ChangeTracker.Clear();
         order.PaymentMethod = "Link";
         order.TampayOrderId = linkPaymentId;
         order.TampayStatus = "paid";
@@ -221,6 +224,7 @@ public class OrderService
             }
         }
 
+        _db.ChangeTracker.Clear();
         order.Status = "Placed";
         order.PaymentMethod = "COD";
         _db.Orders.Add(order);
@@ -256,6 +260,11 @@ public class OrderService
                 return "The database still blocks SAR. Run the currency SQL.";
             }
 
+            if (text.Contains("trg_Orders", StringComparison.OrdinalIgnoreCase) || text.Contains("SoldCount", StringComparison.OrdinalIgnoreCase))
+            {
+                return "The database still blocks SAR. Run the currency SQL.";
+            }
+
             return "Could not place the order. Try again.";
         }
     }
@@ -282,7 +291,7 @@ public class OrderService
 
     private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)
     {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.UserID == userId);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);
 
         if (user is null)
         {
@@ -294,6 +303,7 @@ public class OrderService
             .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
 
         var variants = await _db.Variants
+            .AsNoTracking()
             .Where(v => quantities.Keys.Contains(v.VariantID))
             .ToListAsync();
 
