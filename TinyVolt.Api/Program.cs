@@ -297,19 +297,19 @@ await using (var scope = app.Services.CreateAsyncScope())
 
         IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Black' AND Capacity = N'1500 Lightning')
             INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
-            VALUES (@MiniID, N'Black', N'1500 Lightning', 12.99, 9.99, 10);
+            VALUES (@MiniID, N'Black', N'1500 Lightning', 12.99, 9.99, 2);
 
         IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Black' AND Capacity = N'1500 USB-C')
             INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
-            VALUES (@MiniID, N'Black', N'1500 USB-C', 12.99, 9.99, 10);
+            VALUES (@MiniID, N'Black', N'1500 USB-C', 12.99, 9.99, 2);
 
         IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Pink' AND Capacity = N'1500 Lightning')
             INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
-            VALUES (@MiniID, N'Pink', N'1500 Lightning', 12.99, 9.99, 10);
+            VALUES (@MiniID, N'Pink', N'1500 Lightning', 12.99, 9.99, 2);
 
         IF @MiniID IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Variants WHERE ProductID = @MiniID AND Color = N'Pink' AND Capacity = N'1500 USB-C')
             INSERT INTO dbo.Variants (ProductID, Color, Capacity, PriceUSD, PriceGBP, Stock)
-            VALUES (@MiniID, N'Pink', N'1500 USB-C', 12.99, 9.99, 10);
+            VALUES (@MiniID, N'Pink', N'1500 USB-C', 12.99, 9.99, 2);
         """;
     await command.ExecuteNonQueryAsync();
 
@@ -327,6 +327,14 @@ await using (var scope = app.Services.CreateAsyncScope())
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'DisplayRating', N'4.5');
         IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'DisplayReviewCount')
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'DisplayReviewCount', N'86');
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'MiniStock2x2')
+        BEGIN
+            UPDATE dbo.Variants
+            SET Stock = 2
+            WHERE Capacity IN (N'1500 Lightning', N'1500 USB-C')
+              AND Color IN (N'Black', N'Pink');
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock2x2', N'1');
+        END
         """;
     await command.ExecuteNonQueryAsync();
 
