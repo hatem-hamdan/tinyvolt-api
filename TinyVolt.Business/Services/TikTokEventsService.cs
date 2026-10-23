@@ -116,7 +116,7 @@ public class TikTokEventsService
             ["content_type"] = "product"
         };
 
-        if (currency is "USD" or "GBP")
+        if (currency is "USD" or "GBP" or "SAR")
         {
             properties["currency"] = currency;
         }

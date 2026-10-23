@@ -15,7 +15,7 @@ public class TikTokBrowserEvent
     [StringLength(300)]
     public string? Url { get; set; }
 
-    [RegularExpression("USD|GBP")]
+    [RegularExpression("USD|GBP|SAR")]
     public string? Currency { get; set; }
 
     [Range(0, 10000)]

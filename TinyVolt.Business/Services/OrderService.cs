@@ -252,9 +252,9 @@ public class OrderService
         }
         else if (country == "Saudi Arabia")
         {
-            if (request.Currency != "USD" && request.Currency != "GBP")
+            if (request.Currency != "SAR")
             {
-                return (null, "Saudi Arabia orders are charged in USD.");
+                return (null, "Saudi Arabia orders are charged in SAR.");
             }
 
             if (!SaudiAddress.IsValid(region, request.City))
@@ -287,7 +287,7 @@ public class OrderService
         foreach (var variant in variants)
         {
             var quantity = quantities[variant.VariantID];
-            var unitPrice = request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
+            var unitPrice = request.Currency == "SAR" ? 32m : request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
 
             order.Items.Add(new OrderItem
             {
@@ -302,7 +302,9 @@ public class OrderService
 
         var itemTotal = order.Items.Sum(i => i.LineTotal);
         var units = order.Items.Sum(i => i.Quantity);
-        order.ShippingAmount = country == "Saudi Arabia" || units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
+        order.ShippingAmount = country == "Saudi Arabia"
+            ? units >= 2 ? 0 : 15m
+            : units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
         order.Total = itemTotal + order.ShippingAmount;
 
         return (order, null);

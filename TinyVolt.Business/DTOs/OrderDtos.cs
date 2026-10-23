@@ -32,7 +32,7 @@ public class CreateOrderRequest
     public string? Region { get; set; }
 
     [Required]
-    [RegularExpression("USD|GBP")]
+    [RegularExpression("USD|GBP|SAR")]
     public string Currency { get; set; } = "";
 
     [Required]
