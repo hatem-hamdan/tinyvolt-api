@@ -115,6 +115,8 @@ public class OrderItemDto
 {
     public int OrderItemID { get; set; }
 
+    public string ProductName { get; set; } = "";
+
     public string Color { get; set; } = "";
 
     public string Capacity { get; set; } = "";

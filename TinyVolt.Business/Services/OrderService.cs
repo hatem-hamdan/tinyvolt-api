@@ -332,6 +332,51 @@ public class OrderService
         return order is null ? null : ToDto(order);
     }
 
+    public async Task<(List<OrderDto>? Orders, string? Error)> GetAllForAdminAsync(int userId)
+    {
+        if (!await IsAdminAsync(userId))
+        {
+            return (null, "Not allowed.");
+        }
+
+        var orders = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+
+        return (orders.Select(ToDto).ToList(), null);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> GetByNumberForAdminAsync(int userId, string orderNumber)
+    {
+        if (!await IsAdminAsync(userId))
+        {
+            return (null, "Not allowed.");
+        }
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == orderNumber);
+
+        return order is null ? (null, "Order not found.") : (ToDto(order), null);
+    }
+
+    private async Task<bool> IsAdminAsync(int userId)
+    {
+        return await _db.Users.AnyAsync(u => u.UserID == userId && u.Role == "Admin");
+    }
+
+    private static string ProductLabel(string? capacity)
+    {
+        return capacity is not null && capacity.StartsWith("1500", StringComparison.Ordinal)
+            ? "Mini Power Bank"
+            : "Keychain Power Bank";
+    }
+
     private async Task<string> NewOrderNumberAsync()
     {
         while (true)
@@ -368,6 +413,7 @@ public class OrderService
             .Select(i => new OrderItemDto
             {
                 OrderItemID = i.OrderItemID,
+                ProductName = ProductLabel(i.Capacity),
                 Color = i.Color,
                 Capacity = i.Capacity,
                 Quantity = i.Quantity,
