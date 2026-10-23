@@ -350,34 +350,32 @@ await using (var scope = app.Services.CreateAsyncScope())
     await command.ExecuteNonQueryAsync();
 
     command.CommandText = """
-        IF OBJECT_ID(N'dbo.trg_Orders_BumpSoldCount', N'TR') IS NULL
-        BEGIN
-            EXEC(N'
-            CREATE TRIGGER dbo.trg_Orders_BumpSoldCount
-            ON dbo.Orders
-            AFTER INSERT, UPDATE
-            AS
-            BEGIN
-                SET NOCOUNT ON;
-                DECLARE @new int = (
-                    SELECT COUNT(*)
-                    FROM inserted i
-                    LEFT JOIN deleted d ON d.OrderID = i.OrderID
-                    WHERE i.Status = N''Placed''
-                      AND (d.OrderID IS NULL OR ISNULL(d.Status, N'''') <> N''Placed'')
-                );
-                IF @new > 0
-                BEGIN
-                    UPDATE dbo.StoreSettings
-                    SET SettingValue = CONVERT(varchar(20),
-                        CASE
-                            WHEN ISNUMERIC(SettingValue) = 1 THEN CONVERT(int, SettingValue)
-                            ELSE 1842
-                        END + @new)
-                    WHERE SettingKey = N''SoldCount'';
-                END
-            END');
-        END
+        IF COL_LENGTH(N'dbo.Orders', N'Phone') IS NULL
+            ALTER TABLE dbo.Orders ADD Phone nvarchar(30) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'Region') IS NULL
+            ALTER TABLE dbo.Orders ADD Region nvarchar(100) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'ShippingAmount') IS NULL
+            ALTER TABLE dbo.Orders ADD ShippingAmount decimal(10, 2) NOT NULL CONSTRAINT DF_Orders_ShippingAmount DEFAULT (0);
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    command.CommandText = """
+        DECLARE @sql nvarchar(max) = N'';
+        SELECT @sql = @sql + N'ALTER TABLE dbo.Orders DROP CONSTRAINT ' + QUOTENAME(name) + N';'
+        FROM sys.check_constraints
+        WHERE parent_object_id = OBJECT_ID(N'dbo.Orders')
+          AND definition LIKE N'%Currency%'
+          AND definition NOT LIKE N'%SAR%';
+        IF @sql <> N''
+            EXEC sp_executesql @sql;
+        IF NOT EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE parent_object_id = OBJECT_ID(N'dbo.Orders')
+              AND definition LIKE N'%SAR%'
+        )
+            ALTER TABLE dbo.Orders ADD CONSTRAINT CK_Orders_Currency CHECK (Currency IN ('USD', 'GBP', 'SAR'));
+        IF OBJECT_ID(N'dbo.trg_Orders_BumpSoldCount', N'TR') IS NOT NULL
+            DROP TRIGGER dbo.trg_Orders_BumpSoldCount;
         """;
     await command.ExecuteNonQueryAsync();
 }

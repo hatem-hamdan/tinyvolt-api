@@ -61,8 +61,16 @@ public class OrderService
         order.PaypalOrderId = paypalOrderId;
         order.PaymentMethod = "PayPal";
         _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
+        var saveError = await SaveOrderAsync();
+
+        if (saveError is not null)
+        {
+            await tx.RollbackAsync();
+            return (null, saveError);
+        }
+
         await tx.CommitAsync();
+        await BumpSoldCountAsync();
         _log.LogInformation("Order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
         return (ToDto(order), null);
@@ -82,7 +90,13 @@ public class OrderService
         order.TampayOrderId = "5C61BCC4-" + Guid.NewGuid().ToString("N")[..12];
         order.TampayStatus = "pending";
         _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
+        var pendingError = await SaveOrderAsync();
+
+        if (pendingError is not null)
+        {
+            return (null, pendingError);
+        }
+
         _log.LogInformation("Pending order {OrderNumber} saved for user {UserId} at {CreatedAt}", order.OrderNumber, userId, order.CreatedAt);
 
         return (ToDto(order), null);
@@ -117,8 +131,16 @@ public class OrderService
 
         order.Status = "Placed";
         order.TampayStatus = "paid";
-        await _db.SaveChangesAsync();
+        var completeError = await SaveOrderAsync();
+
+        if (completeError is not null)
+        {
+            await tx.RollbackAsync();
+            return (null, completeError);
+        }
+
         await tx.CommitAsync();
+        await BumpSoldCountAsync();
 
         return (ToDto(order), null);
     }
@@ -161,8 +183,16 @@ public class OrderService
         order.TampayOrderId = linkPaymentId;
         order.TampayStatus = "paid";
         _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
+        var linkError = await SaveOrderAsync();
+
+        if (linkError is not null)
+        {
+            await tx.RollbackAsync();
+            return (null, linkError);
+        }
+
         await tx.CommitAsync();
+        await BumpSoldCountAsync();
         _log.LogInformation("Order {OrderNumber} saved for user {UserId} via payment link total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
         return (ToDto(order), null);
@@ -194,11 +224,60 @@ public class OrderService
         order.Status = "Placed";
         order.PaymentMethod = "COD";
         _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
+        var saveError = await SaveOrderAsync();
+
+        if (saveError is not null)
+        {
+            await tx.RollbackAsync();
+            return (null, saveError);
+        }
+
         await tx.CommitAsync();
+        await BumpSoldCountAsync();
         _log.LogInformation("COD order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
         return (ToDto(order), null);
+    }
+
+    private async Task<string?> SaveOrderAsync()
+    {
+        try
+        {
+            await _db.SaveChangesAsync();
+            return null;
+        }
+        catch (DbUpdateException ex)
+        {
+            _log.LogError(ex, "Order save failed");
+            var text = (ex.InnerException?.Message ?? ex.Message);
+
+            if (text.Contains("Currency", StringComparison.OrdinalIgnoreCase) || text.Contains("CK_Orders", StringComparison.OrdinalIgnoreCase))
+            {
+                return "The database still blocks SAR. Run the currency SQL.";
+            }
+
+            return "Could not place the order. Try again.";
+        }
+    }
+
+    private async Task BumpSoldCountAsync()
+    {
+        try
+        {
+            await _db.Database.ExecuteSqlRawAsync(
+                """
+                IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'SoldCount')
+                    INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'SoldCount', N'1842');
+                UPDATE dbo.StoreSettings
+                SET SettingValue = CONVERT(varchar(20),
+                    CASE WHEN ISNUMERIC(SettingValue) = 1 THEN CONVERT(int, SettingValue) ELSE 1842 END + 1)
+                WHERE SettingKey = N'SoldCount';
+                """);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Could not bump sold count");
+        }
     }
 
     private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)

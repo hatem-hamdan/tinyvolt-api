@@ -26,9 +26,13 @@ public class ExceptionMiddleware
 
             if (!http.Response.HasStarted)
             {
+                var text = ex.ToString();
+                var message = text.Contains("Currency", StringComparison.OrdinalIgnoreCase)
+                    ? "The database still blocks SAR. Run the currency SQL."
+                    : "Something went wrong. Please try again.";
                 http.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 http.Response.ContentType = "application/json";
-                await http.Response.WriteAsync("{\"message\":\"Something went wrong. Please try again.\"}");
+                await http.Response.WriteAsync("{\"message\":\"" + message + "\"}");
             }
         }
     }
