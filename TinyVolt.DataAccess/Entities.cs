@@ -120,7 +120,7 @@ public class Order
 
     public DateTime CreatedAt { get; set; }
 
-    public User User { get; set; } = null!;
+    public User? User { get; set; }
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
 
@@ -211,9 +211,9 @@ public class OrderItem
 
     public decimal LineTotal { get; set; }
 
-    public Order Order { get; set; } = null!;
+    public Order? Order { get; set; }
 
-    public Variant Variant { get; set; } = null!;
+    public Variant? Variant { get; set; }
 }
 
 public class StoreSetting

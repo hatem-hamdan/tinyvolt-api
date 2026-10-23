@@ -44,21 +44,13 @@ public class OrderService
             return (null, error);
         }
 
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        var stockError = TakeStock(order);
 
-        foreach (var item in order.Items)
+        if (stockError is not null)
         {
-            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
-
-            if (rows != 1)
-            {
-                await tx.RollbackAsync();
-                return (null, "That quantity is no longer available.");
-            }
+            return (null, stockError);
         }
 
-        _db.ChangeTracker.Clear();
         order.PaypalOrderId = paypalOrderId;
         order.PaymentMethod = "PayPal";
         _db.Orders.Add(order);
@@ -66,11 +58,9 @@ public class OrderService
 
         if (saveError is not null)
         {
-            await tx.RollbackAsync();
             return (null, saveError);
         }
 
-        await tx.CommitAsync();
         await BumpSoldCountAsync();
         _log.LogInformation("Order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
@@ -86,7 +76,6 @@ public class OrderService
             return (null, error);
         }
 
-        _db.ChangeTracker.Clear();
         order.Status = "Pending";
         order.PaymentMethod = "Link";
         order.TampayOrderId = "5C61BCC4-" + Guid.NewGuid().ToString("N")[..12];
@@ -117,18 +106,16 @@ public class OrderService
             return (null, "No waiting order was found.");
         }
 
-        await using var tx = await _db.Database.BeginTransactionAsync();
-
         foreach (var item in order.Items)
         {
-            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
+            var variant = await _db.Variants.FirstOrDefaultAsync(row => row.VariantID == item.VariantID);
 
-            if (rows != 1)
+            if (variant is null || variant.Stock < item.Quantity)
             {
-                await tx.RollbackAsync();
                 return (null, "That quantity is no longer available.");
             }
+
+            variant.Stock -= item.Quantity;
         }
 
         order.Status = "Placed";
@@ -137,11 +124,9 @@ public class OrderService
 
         if (completeError is not null)
         {
-            await tx.RollbackAsync();
             return (null, completeError);
         }
 
-        await tx.CommitAsync();
         await BumpSoldCountAsync();
 
         return (ToDto(order), null);
@@ -167,21 +152,13 @@ public class OrderService
             return (null, error);
         }
 
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        var stockError = TakeStock(order);
 
-        foreach (var item in order.Items)
+        if (stockError is not null)
         {
-            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
-
-            if (rows != 1)
-            {
-                await tx.RollbackAsync();
-                return (null, "That quantity is no longer available.");
-            }
+            return (null, stockError);
         }
 
-        _db.ChangeTracker.Clear();
         order.PaymentMethod = "Link";
         order.TampayOrderId = linkPaymentId;
         order.TampayStatus = "paid";
@@ -190,11 +167,9 @@ public class OrderService
 
         if (linkError is not null)
         {
-            await tx.RollbackAsync();
             return (null, linkError);
         }
 
-        await tx.CommitAsync();
         await BumpSoldCountAsync();
         _log.LogInformation("Order {OrderNumber} saved for user {UserId} via payment link total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
@@ -210,21 +185,13 @@ public class OrderService
             return (null, error);
         }
 
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        var stockError = TakeStock(order);
 
-        foreach (var item in order.Items)
+        if (stockError is not null)
         {
-            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
-
-            if (rows != 1)
-            {
-                await tx.RollbackAsync();
-                return (null, "That quantity is no longer available.");
-            }
+            return (null, stockError);
         }
 
-        _db.ChangeTracker.Clear();
         order.Status = "Placed";
         order.PaymentMethod = "COD";
         _db.Orders.Add(order);
@@ -232,15 +199,28 @@ public class OrderService
 
         if (saveError is not null)
         {
-            await tx.RollbackAsync();
             return (null, saveError);
         }
 
-        await tx.CommitAsync();
         await BumpSoldCountAsync();
         _log.LogInformation("COD order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
         return (ToDto(order), null);
+    }
+
+    private static string? TakeStock(Order order)
+    {
+        foreach (var item in order.Items)
+        {
+            if (item.Variant is null || item.Variant.Stock < item.Quantity)
+            {
+                return "That quantity is no longer available.";
+            }
+
+            item.Variant.Stock -= item.Quantity;
+        }
+
+        return null;
     }
 
     private async Task<string?> SaveOrderAsync()
@@ -250,10 +230,10 @@ public class OrderService
             await _db.SaveChangesAsync();
             return null;
         }
-        catch (DbUpdateException ex)
+        catch (Exception ex)
         {
             _log.LogError(ex, "Order save failed");
-            var text = (ex.InnerException?.Message ?? ex.Message);
+            var text = ex.GetBaseException().Message;
 
             if (text.Contains("Currency", StringComparison.OrdinalIgnoreCase) || text.Contains("CK_Orders", StringComparison.OrdinalIgnoreCase))
             {
@@ -291,7 +271,7 @@ public class OrderService
 
     private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)
     {
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.UserID == userId);
 
         if (user is null)
         {
@@ -303,7 +283,6 @@ public class OrderService
             .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
 
         var variants = await _db.Variants
-            .AsNoTracking()
             .Where(v => quantities.Keys.Contains(v.VariantID))
             .ToListAsync();
 
@@ -360,6 +339,7 @@ public class OrderService
         {
             OrderNumber = await NewOrderNumberAsync(),
             UserID = user.UserID,
+            User = user,
             FullName = request.FullName.Trim(),
             Email = user.Email,
             Phone = request.Phone.Trim(),
@@ -385,7 +365,9 @@ public class OrderService
                 Capacity = variant.Capacity,
                 Quantity = quantity,
                 UnitPrice = unitPrice,
-                LineTotal = unitPrice * quantity
+                LineTotal = unitPrice * quantity,
+                Variant = variant,
+                Order = order
             });
         }
 
