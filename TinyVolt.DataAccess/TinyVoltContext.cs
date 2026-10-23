@@ -71,7 +71,8 @@ public class TinyVoltContext : DbContext
             entity.HasIndex(e => new { e.ProductID, e.Color, e.Capacity }).IsUnique();
             entity.HasOne(e => e.Product)
                 .WithMany(e => e.Variants)
-                .HasForeignKey(e => e.ProductID);
+                .HasForeignKey(e => e.ProductID)
+                .IsRequired(false);
         });
 
         modelBuilder.Entity<Order>(entity =>

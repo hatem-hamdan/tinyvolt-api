@@ -71,7 +71,7 @@ public class Variant
 
     public int Stock { get; set; }
 
-    public Product Product { get; set; } = null!;
+    public Product? Product { get; set; }
 
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
 }
