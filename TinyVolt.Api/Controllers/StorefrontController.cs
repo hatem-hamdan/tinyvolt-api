@@ -20,7 +20,14 @@ public class StorefrontController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get()
     {
-        return Ok(new { mode = await _storefront.GetAsync() });
+        var info = await _storefront.GetInfoAsync();
+        return Ok(new
+        {
+            mode = info.Mode,
+            soldCount = info.SoldCount,
+            rating = info.Rating,
+            reviewCount = info.ReviewCount,
+        });
     }
 
     [Authorize]

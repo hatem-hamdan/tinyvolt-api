@@ -222,3 +222,20 @@ public class StoreSetting
 
     public string SettingValue { get; set; } = "";
 }
+
+public class ProductReview
+{
+    public int ReviewID { get; set; }
+
+    public int UserID { get; set; }
+
+    public string Storefront { get; set; } = "mini";
+
+    public byte Stars { get; set; }
+
+    public string Body { get; set; } = "";
+
+    public DateTime CreatedAt { get; set; }
+
+    public User User { get; set; } = null!;
+}

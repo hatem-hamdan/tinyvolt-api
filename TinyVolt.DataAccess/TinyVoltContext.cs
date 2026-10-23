@@ -31,6 +31,8 @@ public class TinyVoltContext : DbContext
 
     public DbSet<StoreSetting> StoreSettings => Set<StoreSetting>();
 
+    public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -190,6 +192,19 @@ public class TinyVoltContext : DbContext
             entity.HasKey(e => e.SettingKey);
             entity.Property(e => e.SettingKey).HasMaxLength(50).IsUnicode(false);
             entity.Property(e => e.SettingValue).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<ProductReview>(entity =>
+        {
+            entity.ToTable("ProductReviews");
+            entity.HasKey(e => e.ReviewID);
+            entity.Property(e => e.Storefront).HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.Body).HasMaxLength(400);
+            entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.HasIndex(e => new { e.UserID, e.Storefront }).IsUnique();
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserID);
         });
     }
 }

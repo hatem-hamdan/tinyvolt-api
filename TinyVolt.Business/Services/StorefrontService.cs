@@ -8,6 +8,8 @@ public class StorefrontService
     public const string Main = "main";
     public const string Mini = "mini";
     private const string Key = "Storefront";
+    public const int DefaultSoldCount = 1842;
+    public const decimal DefaultRating = 4.5m;
 
     private readonly TinyVoltContext _db;
 
@@ -18,13 +20,22 @@ public class StorefrontService
 
     public async Task<string> GetAsync()
     {
-        var value = await _db.StoreSettings
-            .AsNoTracking()
-            .Where(s => s.SettingKey == Key)
-            .Select(s => s.SettingValue)
-            .FirstOrDefaultAsync();
+        var info = await GetInfoAsync();
+        return info.Mode;
+    }
 
-        return value == Mini ? Mini : Main;
+    public async Task<StorefrontInfo> GetInfoAsync()
+    {
+        var rows = await _db.StoreSettings.AsNoTracking().ToListAsync();
+        var map = rows.ToDictionary(s => s.SettingKey, s => s.SettingValue, StringComparer.OrdinalIgnoreCase);
+        var mode = map.GetValueOrDefault(Key) == Mini ? Mini : Main;
+        var sold = int.TryParse(map.GetValueOrDefault("SoldCount"), out var soldCount) ? soldCount : DefaultSoldCount;
+        var rating = decimal.TryParse(map.GetValueOrDefault("DisplayRating"), out var displayRating) ? displayRating : DefaultRating;
+        var reviews = mode == Mini && int.TryParse(map.GetValueOrDefault("DisplayReviewCount"), out var reviewCount)
+            ? reviewCount
+            : mode == Mini ? 86 : 214;
+
+        return new StorefrontInfo(mode, sold, rating, reviews);
     }
 
     public async Task<(string? Mode, string? Error)> SetAsync(int userId, string mode)
@@ -52,3 +63,5 @@ public class StorefrontService
         return (next, null);
     }
 }
+
+public record StorefrontInfo(string Mode, int SoldCount, decimal Rating, int ReviewCount);
