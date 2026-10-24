@@ -10,7 +10,7 @@ public class EmailSettings
 
     public string Password { get; set; } = "";
 
-    public string FromName { get; set; } = "TINYVOLT";
+    public string FromName { get; set; } = "NexuvoSaudi";
 
     public string SiteUrl { get; set; } = "https://tinyvolt-web-eight.vercel.app";
 

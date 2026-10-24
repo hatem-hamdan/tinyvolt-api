@@ -69,7 +69,7 @@ public class ReviewService
 
     private static ReviewDto Map(ProductReview row, int? userId)
     {
-        var name = string.IsNullOrWhiteSpace(row.User?.FullName) ? "TINYVOLT" : row.User.FullName.Trim();
+        var name = string.IsNullOrWhiteSpace(row.User?.FullName) ? "NexuvoSaudi" : row.User.FullName.Trim();
 
         return new ReviewDto
         {

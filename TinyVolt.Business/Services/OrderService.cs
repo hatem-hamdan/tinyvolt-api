@@ -458,7 +458,7 @@ public class OrderService
     {
         while (true)
         {
-            var number = "TV-" + RandomNumberGenerator.GetInt32(0, 100_000_000).ToString("D8");
+            var number = "NX-" + RandomNumberGenerator.GetInt32(0, 100_000_000).ToString("D8");
 
             if (!await _db.Orders.AnyAsync(o => o.OrderNumber == number))
             {
