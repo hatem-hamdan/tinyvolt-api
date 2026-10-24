@@ -22,7 +22,7 @@ public class ActivityController : ControllerBase
     [HttpPost("visits")]
     public async Task<IActionResult> Visit()
     {
-        await _activity.RecordVisitAsync(ClientIp.Of(HttpContext));
+        await _activity.RecordVisitAsync(ClientIp.Of(HttpContext), CurrentUserId());
         return Ok(new { message = "Saved." });
     }
 

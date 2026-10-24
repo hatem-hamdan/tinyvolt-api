@@ -6,6 +6,8 @@ namespace TinyVolt.Business.Services;
 
 public class ActivityService
 {
+    private const string OwnerIpsKey = "OwnerIps";
+
     private readonly TinyVoltContext _db;
 
     public ActivityService(TinyVoltContext db)
@@ -13,9 +15,15 @@ public class ActivityService
         _db = db;
     }
 
-    public async Task RecordVisitAsync(string ipAddress)
+    public async Task RecordVisitAsync(string ipAddress, int? userId = null)
     {
         var ip = CleanIp(ipAddress);
+
+        if (await IsAdminAsync(userId))
+        {
+            await RememberOwnerIpAsync(ip);
+        }
+
         var since = DateTime.UtcNow.AddHours(-6);
 
         if (await _db.Visits.AnyAsync(v => v.IpAddress == ip && v.CreatedAt >= since))
@@ -46,6 +54,12 @@ public class ActivityService
         }
 
         var ip = CleanIp(ipAddress);
+
+        if (await IsAdminAsync(userId))
+        {
+            await RememberOwnerIpAsync(ip);
+        }
+
         var since = DateTime.UtcNow.AddHours(-1);
         var recent = await _db.CartEvents.CountAsync(c => c.IpAddress == ip && c.CreatedAt >= since);
 
@@ -66,14 +80,15 @@ public class ActivityService
         return (true, null);
     }
 
-    public async Task<ActivityDto?> ListAsync(int userId)
+    public async Task<ActivityDto?> ListAsync(int userId, string ipAddress)
     {
-        var isAdmin = await _db.Users.AnyAsync(u => u.UserID == userId && u.Role == "Admin");
-
-        if (!isAdmin)
+        if (!await IsAdminAsync(userId))
         {
             return null;
         }
+
+        await RememberOwnerIpAsync(CleanIp(ipAddress));
+        var ownerIps = await ReadOwnerIpsAsync();
 
         var visits = await _db.Visits
             .OrderByDescending(v => v.CreatedAt)
@@ -85,6 +100,11 @@ public class ActivityService
                 CreatedAt = v.CreatedAt
             })
             .ToListAsync();
+
+        foreach (var visit in visits)
+        {
+            visit.Mine = ownerIps.Contains(visit.IpAddress);
+        }
 
         var carts = await _db.CartEvents
             .OrderByDescending(c => c.CreatedAt)
@@ -101,11 +121,83 @@ public class ActivityService
             })
             .ToListAsync();
 
+        foreach (var cart in carts)
+        {
+            cart.Mine = !string.IsNullOrWhiteSpace(cart.IpAddress) && ownerIps.Contains(cart.IpAddress);
+        }
+
         return new ActivityDto
         {
             Visits = visits,
             CartEvents = carts
         };
+    }
+
+    private async Task<bool> IsAdminAsync(int? userId)
+    {
+        return userId is > 0 && await _db.Users.AnyAsync(u => u.UserID == userId && u.Role == "Admin");
+    }
+
+    private async Task RememberOwnerIpAsync(string ip)
+    {
+        if (ip.Length == 0 || ip == "unknown")
+        {
+            return;
+        }
+
+        var row = await _db.StoreSettings.FirstOrDefaultAsync(s => s.SettingKey == OwnerIpsKey);
+        var ips = ParseOwnerIps(row?.SettingValue);
+
+        if (ips.Count > 0 && string.Equals(ips[0], ip, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ips.RemoveAll(item => string.Equals(item, ip, StringComparison.OrdinalIgnoreCase));
+        ips.Insert(0, ip);
+
+        var value = string.Join(",", ips.Take(8));
+
+        if (value.Length > 200)
+        {
+            value = string.Join(",", ips.Take(4));
+        }
+
+        if (row is null)
+        {
+            _db.StoreSettings.Add(new StoreSetting { SettingKey = OwnerIpsKey, SettingValue = value });
+        }
+        else
+        {
+            row.SettingValue = value;
+        }
+
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task<HashSet<string>> ReadOwnerIpsAsync()
+    {
+        var value = await _db.StoreSettings
+            .AsNoTracking()
+            .Where(s => s.SettingKey == OwnerIpsKey)
+            .Select(s => s.SettingValue)
+            .FirstOrDefaultAsync();
+
+        return ParseOwnerIps(value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static List<string> ParseOwnerIps(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return new List<string>();
+        }
+
+        return value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(ip => ip.Length > 0 && ip.Length <= 45 && ip != "unknown")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private static string CleanIp(string ipAddress)

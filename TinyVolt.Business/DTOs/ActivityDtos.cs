@@ -18,6 +18,8 @@ public class VisitDto
     public string IpAddress { get; set; } = "";
 
     public DateTime CreatedAt { get; set; }
+
+    public bool Mine { get; set; }
 }
 
 public class CartEventDto
@@ -35,6 +37,8 @@ public class CartEventDto
     public string? IpAddress { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    public bool Mine { get; set; }
 }
 
 public class ActivityDto

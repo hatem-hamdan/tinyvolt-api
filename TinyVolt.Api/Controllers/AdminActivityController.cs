@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TinyVolt.Api;
 using TinyVolt.Business.Services;
 
 namespace TinyVolt.Api.Controllers;
@@ -27,7 +28,7 @@ public class AdminActivityController : ControllerBase
             return Unauthorized();
         }
 
-        var activity = await _activity.ListAsync(userId);
+        var activity = await _activity.ListAsync(userId, ClientIp.Of(HttpContext));
 
         if (activity is null)
         {
