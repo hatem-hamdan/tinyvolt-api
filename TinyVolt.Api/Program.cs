@@ -327,13 +327,13 @@ await using (var scope = app.Services.CreateAsyncScope())
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'DisplayRating', N'4.5');
         IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'DisplayReviewCount')
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'DisplayReviewCount', N'86');
-        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'MiniStock2x2')
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'MiniStock2x2c')
         BEGIN
             UPDATE dbo.Variants
             SET Stock = 2
             WHERE Capacity IN (N'1500 Lightning', N'1500 USB-C')
               AND Color IN (N'Black', N'Pink');
-            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock2x2', N'1');
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock2x2c', N'1');
         END
         """;
     await command.ExecuteNonQueryAsync();
