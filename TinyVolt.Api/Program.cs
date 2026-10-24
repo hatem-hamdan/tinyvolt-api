@@ -351,6 +351,14 @@ await using (var scope = app.Services.CreateAsyncScope())
               AND Color IN (N'Black', N'Pink');
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock2x2e', N'1');
         END
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'MiniStock7a')
+        BEGIN
+            UPDATE dbo.Variants
+            SET Stock = 7
+            WHERE Capacity IN (N'1500 Lightning', N'1500 USB-C')
+              AND Color IN (N'Black', N'Pink');
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock7a', N'1');
+        END
         """;
     await command.ExecuteNonQueryAsync();
 
