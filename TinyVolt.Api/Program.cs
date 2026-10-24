@@ -335,32 +335,13 @@ await using (var scope = app.Services.CreateAsyncScope())
               AND Color IN (N'Black', N'Pink');
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock2x2c', N'1');
         END
-        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'LaunchWipe1')
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'MiniStock2x2d')
         BEGIN
-            IF OBJECT_ID(N'dbo.ReturnItems', N'U') IS NOT NULL
-                DELETE FROM dbo.ReturnItems;
-            IF OBJECT_ID(N'dbo.Returns', N'U') IS NOT NULL
-                DELETE FROM dbo.Returns;
-            IF OBJECT_ID(N'dbo.OrderMessages', N'U') IS NOT NULL
-                DELETE FROM dbo.OrderMessages;
-            IF OBJECT_ID(N'dbo.OrderItems', N'U') IS NOT NULL
-                DELETE FROM dbo.OrderItems;
-            IF OBJECT_ID(N'dbo.Orders', N'U') IS NOT NULL
-                DELETE FROM dbo.Orders;
-            IF OBJECT_ID(N'dbo.CartEvents', N'U') IS NOT NULL
-                DELETE FROM dbo.CartEvents;
-            IF OBJECT_ID(N'dbo.Visits', N'U') IS NOT NULL
-                DELETE FROM dbo.Visits;
-            IF OBJECT_ID(N'dbo.ProductReviews', N'U') IS NOT NULL
-                DELETE FROM dbo.ProductReviews;
-            IF OBJECT_ID(N'dbo.PasswordResets', N'U') IS NOT NULL
-                DELETE FROM dbo.PasswordResets;
-            IF EXISTS (SELECT 1 FROM dbo.Users WHERE LOWER(Email) = N'abuarsnal7@gmail.com')
-            BEGIN
-                DELETE FROM dbo.Users WHERE LOWER(Email) <> N'abuarsnal7@gmail.com';
-                UPDATE dbo.Users SET Role = N'Admin' WHERE LOWER(Email) = N'abuarsnal7@gmail.com';
-            END
-            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'LaunchWipe1', N'1');
+            UPDATE dbo.Variants
+            SET Stock = 2
+            WHERE Capacity IN (N'1500 Lightning', N'1500 USB-C')
+              AND Color IN (N'Black', N'Pink');
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock2x2d', N'1');
         END
         """;
     await command.ExecuteNonQueryAsync();
