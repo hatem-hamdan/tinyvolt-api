@@ -38,14 +38,6 @@ public class CreateOrderRequest
     [Required]
     [MinLength(1)]
     public List<CreateOrderItem> Items { get; set; } = new();
-}
-
-public class CapturePayPalRequest : CreateOrderRequest
-{
-    [Required]
-    [RegularExpression("^[A-Za-z0-9]+$")]
-    [StringLength(40, MinimumLength = 8)]
-    public string PaypalOrderId { get; set; } = "";
 
     [StringLength(200)]
     public string? Ttclid { get; set; }
@@ -55,6 +47,14 @@ public class CapturePayPalRequest : CreateOrderRequest
 
     [StringLength(300)]
     public string? PageUrl { get; set; }
+}
+
+public class CapturePayPalRequest : CreateOrderRequest
+{
+    [Required]
+    [RegularExpression("^[A-Za-z0-9]+$")]
+    [StringLength(40, MinimumLength = 8)]
+    public string PaypalOrderId { get; set; } = "";
 }
 
 public class ConfirmLinkPaidRequest : CreateOrderRequest

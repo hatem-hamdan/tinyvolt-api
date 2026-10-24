@@ -45,7 +45,7 @@ public class TikTokEventsService
         var contents = order.Items.Select(item => new TikTokContent
         {
             Id = item.Color + "|" + item.Capacity,
-            Name = "Keychain Power Bank " + item.Color + " " + item.Capacity,
+            Name = (item.Capacity is not null && item.Capacity.StartsWith("1500", StringComparison.Ordinal) ? "Mini Power Bank" : "Keychain Power Bank") + " " + item.Color + " " + item.Capacity,
             Quantity = item.Quantity,
             Price = item.UnitPrice
         }).ToList();

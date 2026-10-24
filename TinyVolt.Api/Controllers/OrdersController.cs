@@ -110,9 +110,9 @@ public class OrdersController : ControllerBase
             order,
             ClientIp.Of(HttpContext),
             Request.Headers.UserAgent.ToString(),
-            null,
-            null,
-            null);
+            request.Ttclid,
+            request.Ttp,
+            request.PageUrl);
 
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
     }
