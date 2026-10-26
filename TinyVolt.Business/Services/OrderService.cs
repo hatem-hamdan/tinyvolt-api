@@ -490,7 +490,8 @@ public class OrderService
         {
             FullName = "Guest",
             Email = guestEmail,
-            Provider = "Guest",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32))),
+            Provider = "email",
             Role = "Customer",
             CreatedAt = DateTime.UtcNow
         };

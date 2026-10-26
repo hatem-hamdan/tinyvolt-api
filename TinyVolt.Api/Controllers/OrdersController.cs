@@ -103,13 +103,20 @@ public class OrdersController : ControllerBase
             return BadRequest(new { message = error });
         }
 
-        await _tiktok.SendPurchaseAsync(
-            order,
-            ClientIp.Of(HttpContext),
-            Request.Headers.UserAgent.ToString(),
-            request.Ttclid,
-            request.Ttp,
-            request.PageUrl);
+        try
+        {
+            await _tiktok.SendPurchaseAsync(
+                order,
+                ClientIp.Of(HttpContext),
+                Request.Headers.UserAgent.ToString(),
+                request.Ttclid,
+                request.Ttp,
+                request.PageUrl);
+        }
+        catch (Exception)
+        {
+            // Order is already saved; ads tracking must not block checkout.
+        }
 
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
     }
