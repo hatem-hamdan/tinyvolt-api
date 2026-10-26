@@ -201,16 +201,23 @@ public class OrdersController : ControllerBase
         return order is null ? NotFound(new { message = "Order not found." }) : Ok(order);
     }
 
+    [AllowAnonymous]
     [EnableRateLimiting("returns")]
     [HttpPost("{orderNumber}/returns")]
     public async Task<IActionResult> RequestReturn(string orderNumber, CreateReturnRequest request)
     {
-        if (!TryGetUserId(out var userId))
+        OrderDto? order = null;
+        string? error = "Order not found.";
+
+        if (TryGetUserId(out var userId))
         {
-            return Unauthorized();
+            (order, error) = await _returns.RequestAsync(userId, orderNumber, request);
         }
 
-        var (order, error) = await _returns.RequestAsync(userId, orderNumber, request);
+        if (order is null && !string.IsNullOrWhiteSpace(request.Phone))
+        {
+            (order, error) = await _returns.RequestByPhoneAsync(orderNumber, request.Phone, request);
+        }
 
         if (order is null)
         {

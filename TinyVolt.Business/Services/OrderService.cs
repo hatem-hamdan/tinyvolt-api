@@ -417,7 +417,7 @@ public class OrderService
     public async Task<OrderDto?> TrackAsync(string orderNumber, string phone)
     {
         var number = (orderNumber ?? "").Trim();
-        var digits = PhoneDigits(phone);
+        var digits = NormalizePhone(phone);
 
         if (number.Length < 4 || digits.Length < 9)
         {
@@ -430,7 +430,7 @@ public class OrderService
             .Include(o => o.Returns).ThenInclude(r => r.Items)
             .FirstOrDefaultAsync(o => o.OrderNumber == number);
 
-        if (order is null || PhoneDigits(order.Phone) != digits)
+        if (order is null || NormalizePhone(order.Phone) != digits)
         {
             return null;
         }
@@ -510,7 +510,7 @@ public class OrderService
         }
     }
 
-    private static string PhoneDigits(string? phone)
+    public static string NormalizePhone(string? phone)
     {
         var digits = new string((phone ?? "").Where(char.IsDigit).ToArray());
 

@@ -102,6 +102,26 @@ public class ReturnService
         return (await _orders.GetByNumberAsync(userId, order.OrderNumber), null);
     }
 
+    public async Task<(OrderDto? Order, string? Error)> RequestByPhoneAsync(string orderNumber, string phone, CreateReturnRequest request)
+    {
+        var digits = OrderService.NormalizePhone(phone);
+        var number = (orderNumber ?? "").Trim();
+
+        if (number.Length < 4 || digits.Length < 9)
+        {
+            return (null, "Order not found.");
+        }
+
+        var order = await _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.OrderNumber == number);
+
+        if (order is null || OrderService.NormalizePhone(order.Phone) != digits)
+        {
+            return (null, "Order not found.");
+        }
+
+        return await RequestAsync(order.UserID, order.OrderNumber, request);
+    }
+
     public async Task<(List<ReturnAdminDto>? Items, string? Error)> ListAsync(int userId)
     {
         if (!await IsAdminAsync(userId))

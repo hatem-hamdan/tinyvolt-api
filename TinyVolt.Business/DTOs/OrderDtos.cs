@@ -148,6 +148,9 @@ public class CreateReturnRequest
     [Required]
     [MinLength(1)]
     public List<CreateReturnItem> Items { get; set; } = new();
+
+    [StringLength(30)]
+    public string? Phone { get; set; }
 }
 
 public class CreateReturnItem
