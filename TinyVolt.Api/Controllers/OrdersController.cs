@@ -90,15 +90,12 @@ public class OrdersController : ControllerBase
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
     }
 
+    [AllowAnonymous]
     [EnableRateLimiting("pay")]
     [HttpPost("cod")]
     public async Task<IActionResult> CreateCod(CreateOrderRequest request)
     {
-        if (!TryGetUserId(out var userId))
-        {
-            return Unauthorized();
-        }
-
+        int? userId = TryGetUserId(out var id) ? id : null;
         var (order, error) = await _orders.CreateCodAsync(userId, request);
 
         if (order is null)
@@ -161,6 +158,15 @@ public class OrdersController : ControllerBase
             null);
 
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("activity")]
+    [HttpPost("track")]
+    public async Task<IActionResult> Track(TrackOrderRequest request)
+    {
+        var order = await _orders.TrackAsync(request.OrderNumber, request.Phone);
+        return order is null ? NotFound(new { message = "Order not found." }) : Ok(order);
     }
 
     [EnableRateLimiting("activity")]

@@ -49,6 +49,17 @@ public class CreateOrderRequest
     public string? PageUrl { get; set; }
 }
 
+public class TrackOrderRequest
+{
+    [Required]
+    [StringLength(40, MinimumLength = 4)]
+    public string OrderNumber { get; set; } = "";
+
+    [Required]
+    [StringLength(30, MinimumLength = 7)]
+    public string Phone { get; set; } = "";
+}
+
 public class CapturePayPalRequest : CreateOrderRequest
 {
     [Required]

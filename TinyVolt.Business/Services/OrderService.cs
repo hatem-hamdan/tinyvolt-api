@@ -154,7 +154,7 @@ public class OrderService
         return (saved, null);
     }
 
-    public async Task<(OrderDto? Order, string? Error)> CreateCodAsync(int userId, CreateOrderRequest request)
+    public async Task<(OrderDto? Order, string? Error)> CreateCodAsync(int? userId, CreateOrderRequest request)
     {
         var (order, error) = await BuildAsync(userId, request);
 
@@ -275,13 +275,18 @@ public class OrderService
         }
     }
 
-    private async Task<(Order? Order, string? Error)> BuildAsync(int userId, CreateOrderRequest request)
+    private async Task<(Order? Order, string? Error)> BuildAsync(int? userId, CreateOrderRequest request)
     {
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);
+        User? user = null;
+
+        if (userId is > 0)
+        {
+            user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);
+        }
 
         if (user is null)
         {
-            return (null, "User not found.");
+            user = await EnsureGuestUserAsync();
         }
 
         var quantities = request.Items
@@ -409,6 +414,30 @@ public class OrderService
         return order is null ? null : ToDto(order);
     }
 
+    public async Task<OrderDto?> TrackAsync(string orderNumber, string phone)
+    {
+        var number = (orderNumber ?? "").Trim();
+        var digits = PhoneDigits(phone);
+
+        if (number.Length < 4 || digits.Length < 9)
+        {
+            return null;
+        }
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == number);
+
+        if (order is null || PhoneDigits(order.Phone) != digits)
+        {
+            return null;
+        }
+
+        return ToDto(order);
+    }
+
     public async Task<(List<OrderDto>? Orders, string? Error)> GetAllForAdminAsync(int userId)
     {
         if (!await IsAdminAsync(userId))
@@ -445,6 +474,61 @@ public class OrderService
     private async Task<bool> IsAdminAsync(int userId)
     {
         return await _db.Users.AnyAsync(u => u.UserID == userId && u.Role == "Admin");
+    }
+
+    private async Task<User> EnsureGuestUserAsync()
+    {
+        const string guestEmail = "guest@nexuvosaudi.local";
+        var guest = await _db.Users.FirstOrDefaultAsync(u => u.Email == guestEmail);
+
+        if (guest is not null)
+        {
+            return guest;
+        }
+
+        guest = new User
+        {
+            FullName = "Guest",
+            Email = guestEmail,
+            Provider = "Guest",
+            Role = "Customer",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.Users.Add(guest);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+            return guest;
+        }
+        catch (DbUpdateException)
+        {
+            _db.Entry(guest).State = EntityState.Detached;
+            return await _db.Users.FirstAsync(u => u.Email == guestEmail);
+        }
+    }
+
+    private static string PhoneDigits(string? phone)
+    {
+        var digits = new string((phone ?? "").Where(char.IsDigit).ToArray());
+
+        if (digits.StartsWith("00", StringComparison.Ordinal))
+        {
+            digits = digits[2..];
+        }
+
+        if (digits.Length == 10 && digits.StartsWith("05", StringComparison.Ordinal))
+        {
+            return "966" + digits[1..];
+        }
+
+        if (digits.Length == 9 && digits.StartsWith("5", StringComparison.Ordinal))
+        {
+            return "966" + digits;
+        }
+
+        return digits;
     }
 
     private static string ProductLabel(string? capacity)
