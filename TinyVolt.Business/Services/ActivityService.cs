@@ -19,9 +19,9 @@ public class ActivityService
     {
         var ip = CleanIp(ipAddress);
 
-        if (await IsAdminAsync(userId))
+        if (await IsOwnerTrafficAsync(ip, userId))
         {
-            await RememberOwnerIpAsync(ip);
+            return;
         }
 
         var since = DateTime.UtcNow.AddHours(-6);
@@ -55,9 +55,9 @@ public class ActivityService
 
         var ip = CleanIp(ipAddress);
 
-        if (await IsAdminAsync(userId))
+        if (await IsOwnerTrafficAsync(ip, userId))
         {
-            await RememberOwnerIpAsync(ip);
+            return (true, null);
         }
 
         var since = DateTime.UtcNow.AddHours(-1);
@@ -131,6 +131,17 @@ public class ActivityService
             Visits = visits,
             CartEvents = carts
         };
+    }
+
+    private async Task<bool> IsOwnerTrafficAsync(string ip, int? userId)
+    {
+        if (await IsAdminAsync(userId))
+        {
+            await RememberOwnerIpAsync(ip);
+            return true;
+        }
+
+        return (await ReadOwnerIpsAsync()).Contains(ip);
     }
 
     private async Task<bool> IsAdminAsync(int? userId)
