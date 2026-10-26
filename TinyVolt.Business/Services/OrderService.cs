@@ -383,7 +383,7 @@ public class OrderService
         var itemTotal = order.Items.Sum(i => i.LineTotal);
         var units = order.Items.Sum(i => i.Quantity);
         order.ShippingAmount = country == "Saudi Arabia"
-            ? units >= 2 ? 0 : 18m
+            ? units >= 2 ? 0 : 15m
             : units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
         order.Total = itemTotal + order.ShippingAmount;
 
