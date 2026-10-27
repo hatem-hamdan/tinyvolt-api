@@ -359,6 +359,11 @@ await using (var scope = app.Services.CreateAsyncScope())
               AND Color IN (N'Black', N'Pink');
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'MiniStock7a', N'1');
         END
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'AllStock7a')
+        BEGIN
+            UPDATE dbo.Variants SET Stock = 7;
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'AllStock7a', N'1');
+        END
         """;
     await command.ExecuteNonQueryAsync();
 
