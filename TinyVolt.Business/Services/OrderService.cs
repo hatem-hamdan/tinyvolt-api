@@ -209,21 +209,9 @@ public class OrderService
         return (ToDto(order), null);
     }
 
-    private async Task<string?> DeductStockAsync(Order order)
+    private Task<string?> DeductStockAsync(Order order)
     {
-        foreach (var item in order.Items)
-        {
-            var rows = await _db.Variants
-                .Where(v => v.VariantID == item.VariantID && v.Stock >= item.Quantity)
-                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock - item.Quantity));
-
-            if (rows == 0)
-            {
-                return "That quantity is no longer available.";
-            }
-        }
-
-        return null;
+        return Task.FromResult<string?>(null);
     }
 
     private async Task<string?> SaveOrderAsync()
@@ -301,11 +289,6 @@ public class OrderService
         if (variants.Count != quantities.Count)
         {
             return (null, "One or more items are no longer available.");
-        }
-
-        if (variants.Any(v => quantities[v.VariantID] > v.Stock))
-        {
-            return (null, "That quantity is no longer available.");
         }
 
         var country = request.Country.Trim();
