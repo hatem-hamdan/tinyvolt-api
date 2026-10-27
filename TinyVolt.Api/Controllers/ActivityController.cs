@@ -26,6 +26,13 @@ public class ActivityController : ControllerBase
         return Ok(new { message = "Saved." });
     }
 
+    [HttpGet("pixel")]
+    public async Task<IActionResult> VisitPixel()
+    {
+        await _activity.RecordVisitAsync(ClientIp.Of(HttpContext), CurrentUserId());
+        return File(PixelGif, "image/gif");
+    }
+
     [HttpPost("cart")]
     public async Task<IActionResult> Cart(CartEventRequest request)
     {
@@ -38,6 +45,8 @@ public class ActivityController : ControllerBase
 
         return Ok(new { message = "Saved." });
     }
+
+    private static readonly byte[] PixelGif = Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
 
     private int? CurrentUserId()
     {
