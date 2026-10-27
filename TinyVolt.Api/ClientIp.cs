@@ -7,22 +7,22 @@ public static class ClientIp
 {
     public static string Of(HttpContext http)
     {
+        var forwarded = http.Request.Headers["X-Forwarded-For"].ToString();
+        var parts = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        foreach (var part in parts)
+        {
+            if (IPAddress.TryParse(part, out var parsed) && !IsPrivate(parsed))
+            {
+                return parsed.ToString();
+            }
+        }
+
         var remote = http.Connection.RemoteIpAddress;
 
         if (remote is not null && !IsPrivate(remote))
         {
             return remote.ToString();
-        }
-
-        var forwarded = http.Request.Headers["X-Forwarded-For"].ToString();
-        var parts = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-        for (var i = parts.Length - 1; i >= 0; i--)
-        {
-            if (IPAddress.TryParse(parts[i], out var parsed) && !IsPrivate(parsed))
-            {
-                return parsed.ToString();
-            }
         }
 
         return remote?.ToString() ?? "unknown";
