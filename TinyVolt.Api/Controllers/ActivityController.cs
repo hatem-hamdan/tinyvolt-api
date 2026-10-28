@@ -46,6 +46,16 @@ public class ActivityController : ControllerBase
         return Ok(new { message = "Saved." });
     }
 
+    [HttpGet("cart-pixel")]
+    public async Task<IActionResult> CartPixel([FromQuery] int variantId, [FromQuery] int quantity = 1)
+    {
+        await _activity.RecordCartAsync(
+            new CartEventRequest { VariantID = variantId, Quantity = Math.Max(1, quantity) },
+            ClientIp.Of(HttpContext),
+            CurrentUserId());
+        return File(PixelGif, "image/gif");
+    }
+
     private static readonly byte[] PixelGif = Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
 
     private int? CurrentUserId()
