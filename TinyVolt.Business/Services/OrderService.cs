@@ -350,7 +350,7 @@ public class OrderService
         foreach (var variant in variants)
         {
             var quantity = quantities[variant.VariantID];
-            var unitPrice = request.Currency == "SAR" ? 99m : request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
+            var unitPrice = request.Currency == "SAR" ? SarUnitPrice(variant.Capacity) : request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
 
             order.Items.Add(new OrderItem
             {
@@ -365,6 +365,11 @@ public class OrderService
 
         var itemTotal = order.Items.Sum(i => i.LineTotal);
         var units = order.Items.Sum(i => i.Quantity);
+        if (country == "Saudi Arabia" && units >= 2)
+        {
+            itemTotal = Math.Max(0, itemTotal - 25m);
+        }
+
         order.ShippingAmount = country == "Saudi Arabia"
             ? 0
             : units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
@@ -513,6 +518,21 @@ public class OrderService
         }
 
         return digits;
+    }
+
+    private static decimal SarUnitPrice(string? capacity)
+    {
+        if (capacity is not null && capacity.Contains("2000", StringComparison.Ordinal))
+        {
+            return 85m;
+        }
+
+        if (capacity is not null && capacity.Contains("4000", StringComparison.Ordinal))
+        {
+            return 99m;
+        }
+
+        return 99m;
     }
 
     private static string ProductLabel(string? capacity)
