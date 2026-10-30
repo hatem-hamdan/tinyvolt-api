@@ -350,7 +350,7 @@ public class OrderService
         foreach (var variant in variants)
         {
             var quantity = quantities[variant.VariantID];
-            var unitPrice = request.Currency == "SAR" ? 38m : request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
+            var unitPrice = request.Currency == "SAR" ? 99m : request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
 
             order.Items.Add(new OrderItem
             {
@@ -366,7 +366,7 @@ public class OrderService
         var itemTotal = order.Items.Sum(i => i.LineTotal);
         var units = order.Items.Sum(i => i.Quantity);
         order.ShippingAmount = country == "Saudi Arabia"
-            ? units >= 2 ? 0 : 15m
+            ? 0
             : units >= 2 ? 0 : request.Currency == "GBP" ? 5.50m : 7m;
         order.Total = itemTotal + order.ShippingAmount;
 
