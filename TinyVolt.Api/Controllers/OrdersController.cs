@@ -19,19 +19,22 @@ public class OrdersController : ControllerBase
     private readonly PayPalSettings _paypalSettings;
     private readonly ReturnService _returns;
     private readonly TikTokEventsService _tiktok;
+    private readonly SnapEventsService _snap;
 
     public OrdersController(
         OrderService orders,
         PayPalService paypal,
         PayPalSettings paypalSettings,
         ReturnService returns,
-        TikTokEventsService tiktok)
+        TikTokEventsService tiktok,
+        SnapEventsService snap)
     {
         _orders = orders;
         _paypal = paypal;
         _paypalSettings = paypalSettings;
         _returns = returns;
         _tiktok = tiktok;
+        _snap = snap;
     }
 
     [EnableRateLimiting("pay")]
@@ -103,15 +106,14 @@ public class OrdersController : ControllerBase
             return BadRequest(new { message = error });
         }
 
+        var ip = ClientIp.Of(HttpContext);
+        var userAgent = Request.Headers.UserAgent.ToString();
+
         try
         {
-            await _tiktok.SendPurchaseAsync(
-                order,
-                ClientIp.Of(HttpContext),
-                Request.Headers.UserAgent.ToString(),
-                request.Ttclid,
-                request.Ttp,
-                request.PageUrl);
+            await Task.WhenAll(
+                _tiktok.SendPurchaseAsync(order, ip, userAgent, request.Ttclid, request.Ttp, request.PageUrl),
+                _snap.SendPurchaseAsync(order, ip, userAgent, request.ScClickId, request.ScCookie1, request.PageUrl));
         }
         catch (Exception)
         {

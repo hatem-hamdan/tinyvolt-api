@@ -47,6 +47,12 @@ public class CreateOrderRequest
 
     [StringLength(300)]
     public string? PageUrl { get; set; }
+
+    [StringLength(200)]
+    public string? ScClickId { get; set; }
+
+    [StringLength(200)]
+    public string? ScCookie1 { get; set; }
 }
 
 public class TrackOrderRequest
