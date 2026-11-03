@@ -524,15 +524,15 @@ public class OrderService
     {
         if (capacity is not null && capacity.Contains("2000", StringComparison.Ordinal))
         {
-            return 85m;
+            return 70m;
         }
 
         if (capacity is not null && capacity.Contains("4000", StringComparison.Ordinal))
         {
-            return 99m;
+            return 79m;
         }
 
-        return 99m;
+        return 79m;
     }
 
     private static string ProductLabel(string? capacity)
