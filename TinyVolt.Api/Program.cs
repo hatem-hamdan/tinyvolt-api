@@ -231,12 +231,18 @@ await using (var scope = app.Services.CreateAsyncScope())
             ALTER TABLE dbo.Orders ADD TuwaiqBillId bigint NULL;
         IF COL_LENGTH(N'dbo.Orders', N'AdsPayload') IS NULL
             ALTER TABLE dbo.Orders ADD AdsPayload nvarchar(1200) NULL;
+        """;
+    await command.ExecuteNonQueryAsync();
+
+    // Indexes must run in a separate batch after ADD COLUMN (SQL Server compiles the whole batch first).
+    command.CommandText = """
         IF NOT EXISTS (
             SELECT 1 FROM sys.indexes
             WHERE name = N'IX_Orders_TampayOrderId' AND object_id = OBJECT_ID(N'dbo.Orders')
         )
             CREATE UNIQUE INDEX IX_Orders_TampayOrderId ON dbo.Orders (TampayOrderId) WHERE TampayOrderId IS NOT NULL;
-        IF NOT EXISTS (
+        IF COL_LENGTH(N'dbo.Orders', N'TuwaiqMerchantTxId') IS NOT NULL
+           AND NOT EXISTS (
             SELECT 1 FROM sys.indexes
             WHERE name = N'IX_Orders_TuwaiqMerchantTxId' AND object_id = OBJECT_ID(N'dbo.Orders')
         )
