@@ -170,14 +170,14 @@ public class AuthService
             link + "\n\n" +
             "If you did not ask for this, you can ignore this email.";
         var html =
-            "<p>Set a new NexuvoSaudi password.</p>" +
+            "<p>Set a new TINYVOLT password.</p>" +
             "<p><a href=\"" + link + "\">Set a new password</a></p>" +
             "<p>This link expires in 30 minutes and works once.</p>" +
             "<p>If you did not ask for this, you can ignore this email.</p>";
 
         try
         {
-            await _mail.SendAsync(user.Email, "Set a new NexuvoSaudi password", body, html);
+            await _mail.SendAsync(user.Email, "Set a new TINYVOLT password", body, html);
             return true;
         }
         catch (Exception ex)

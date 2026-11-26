@@ -27,6 +27,7 @@ builder.Services.AddDbContext<TinyVoltContext>(options =>
 
 var googleSettings = builder.Configuration.GetSection("Google").Get<GoogleSettings>() ?? new GoogleSettings();
 var paypalSettings = builder.Configuration.GetSection("PayPal").Get<PayPalSettings>() ?? new PayPalSettings();
+var tuwaiqSettings = builder.Configuration.GetSection("TuwaiqPay").Get<TuwaiqPaySettings>() ?? new TuwaiqPaySettings();
 var emailSettings = builder.Configuration.GetSection("Email").Get<EmailSettings>() ?? new EmailSettings();
 var tiktokSettings = builder.Configuration.GetSection("TikTok").Get<TikTokSettings>() ?? new TikTokSettings();
 var snapSettings = builder.Configuration.GetSection("Snap").Get<SnapSettings>() ?? new SnapSettings();
@@ -34,6 +35,7 @@ var snapSettings = builder.Configuration.GetSection("Snap").Get<SnapSettings>() 
 builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddSingleton(googleSettings);
 builder.Services.AddSingleton(paypalSettings);
+builder.Services.AddSingleton(tuwaiqSettings);
 builder.Services.AddSingleton(emailSettings);
 builder.Services.AddSingleton(tiktokSettings);
 builder.Services.AddSingleton(snapSettings);
@@ -44,6 +46,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<PayPalService>();
+builder.Services.AddScoped<TuwaiqPayService>();
 builder.Services.AddScoped<ReturnService>();
 builder.Services.AddScoped<ActivityService>();
 builder.Services.AddScoped<TikTokEventsService>();
@@ -222,11 +225,22 @@ await using (var scope = app.Services.CreateAsyncScope())
             ALTER TABLE dbo.Orders ADD TampayOrderId varchar(80) NULL;
         IF COL_LENGTH(N'dbo.Orders', N'TampayStatus') IS NULL
             ALTER TABLE dbo.Orders ADD TampayStatus varchar(20) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'TuwaiqMerchantTxId') IS NULL
+            ALTER TABLE dbo.Orders ADD TuwaiqMerchantTxId varchar(120) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'TuwaiqBillId') IS NULL
+            ALTER TABLE dbo.Orders ADD TuwaiqBillId bigint NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'AdsPayload') IS NULL
+            ALTER TABLE dbo.Orders ADD AdsPayload nvarchar(1200) NULL;
         IF NOT EXISTS (
             SELECT 1 FROM sys.indexes
             WHERE name = N'IX_Orders_TampayOrderId' AND object_id = OBJECT_ID(N'dbo.Orders')
         )
             CREATE UNIQUE INDEX IX_Orders_TampayOrderId ON dbo.Orders (TampayOrderId) WHERE TampayOrderId IS NOT NULL;
+        IF NOT EXISTS (
+            SELECT 1 FROM sys.indexes
+            WHERE name = N'IX_Orders_TuwaiqMerchantTxId' AND object_id = OBJECT_ID(N'dbo.Orders')
+        )
+            CREATE UNIQUE INDEX IX_Orders_TuwaiqMerchantTxId ON dbo.Orders (TuwaiqMerchantTxId) WHERE TuwaiqMerchantTxId IS NOT NULL;
         """;
     await command.ExecuteNonQueryAsync();
 

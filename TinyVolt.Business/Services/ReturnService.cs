@@ -8,7 +8,7 @@ namespace TinyVolt.Business.Services;
 
 public class ReturnService
 {
-    public const int WindowDays = 30;
+    public const int WindowDays = 3;
 
     private readonly TinyVoltContext _db;
     private readonly OrderService _orders;
@@ -41,7 +41,7 @@ public class ReturnService
 
         if (order.CreatedAt < DateTime.UtcNow.AddDays(-WindowDays))
         {
-            return (null, "This order is outside the 30-day return window.");
+            return (null, "This order is outside the 3-day return window.");
         }
 
         var wanted = request.Items

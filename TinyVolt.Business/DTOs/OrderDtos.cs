@@ -81,6 +81,29 @@ public class ConfirmLinkPaidRequest : CreateOrderRequest
     public string LinkPaymentId { get; set; } = "";
 }
 
+public class ConfirmTuwaiqRequest
+{
+    [Required]
+    [StringLength(40, MinimumLength = 4)]
+    public string OrderNumber { get; set; } = "";
+
+    [StringLength(30)]
+    public string? Phone { get; set; }
+}
+
+public class OrderAdsPayload
+{
+    public string? Ttclid { get; set; }
+
+    public string? Ttp { get; set; }
+
+    public string? ScClickId { get; set; }
+
+    public string? ScCookie1 { get; set; }
+
+    public string? PageUrl { get; set; }
+}
+
 public class CreateOrderItem
 {
     public int VariantID { get; set; }

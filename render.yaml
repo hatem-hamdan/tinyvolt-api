@@ -26,3 +26,23 @@ services:
         sync: false
       - key: PayPal__Mode
         value: sandbox
+      - key: TuwaiqPay__Username
+        sync: false
+      - key: TuwaiqPay__Password
+        sync: false
+      - key: TuwaiqPay__UserNameType
+        value: MOBILE
+      - key: TuwaiqPay__BaseUrl
+        value: https://onboarding-prod.tuwaiqpay.com.sa
+      - key: TuwaiqPay__SiteUrl
+        value: https://nexuvosaudi.shop
+      - key: TuwaiqPay__WebhookSecret
+        sync: false
+      - key: TuwaiqPay__WebhookHeaderName
+        value: x-signature
+      - key: Cors__Origins__0
+        value: https://nexuvosaudi.shop
+      - key: Cors__Origins__1
+        value: https://www.nexuvosaudi.shop
+      - key: Cors__Origins__2
+        value: https://tinyvolt-web.vercel.app

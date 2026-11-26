@@ -17,6 +17,8 @@ public class OrdersController : ControllerBase
     private readonly OrderService _orders;
     private readonly PayPalService _paypal;
     private readonly PayPalSettings _paypalSettings;
+    private readonly TuwaiqPayService _tuwaiq;
+    private readonly TuwaiqPaySettings _tuwaiqSettings;
     private readonly ReturnService _returns;
     private readonly TikTokEventsService _tiktok;
     private readonly SnapEventsService _snap;
@@ -25,6 +27,8 @@ public class OrdersController : ControllerBase
         OrderService orders,
         PayPalService paypal,
         PayPalSettings paypalSettings,
+        TuwaiqPayService tuwaiq,
+        TuwaiqPaySettings tuwaiqSettings,
         ReturnService returns,
         TikTokEventsService tiktok,
         SnapEventsService snap)
@@ -32,6 +36,8 @@ public class OrdersController : ControllerBase
         _orders = orders;
         _paypal = paypal;
         _paypalSettings = paypalSettings;
+        _tuwaiq = tuwaiq;
+        _tuwaiqSettings = tuwaiqSettings;
         _returns = returns;
         _tiktok = tiktok;
         _snap = snap;
@@ -91,6 +97,49 @@ public class OrdersController : ControllerBase
             request.PageUrl);
 
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("pay")]
+    [HttpPost("tuwaiqpay/start")]
+    public async Task<IActionResult> StartTuwaiqPay(CreateOrderRequest request)
+    {
+        if (!_tuwaiqSettings.IsConfigured)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Card payment is not configured yet." });
+        }
+
+        int? userId = TryGetUserId(out var id) ? id : null;
+        var (paymentLink, order, error) = await _tuwaiq.StartAsync(userId, request);
+
+        if (paymentLink is null || order is null)
+        {
+            return BadRequest(new { message = error });
+        }
+
+        return Ok(new
+        {
+            paymentLink,
+            orderNumber = order.OrderNumber,
+            total = order.Total,
+            shippingAmount = order.ShippingAmount,
+            currency = order.Currency
+        });
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("pay")]
+    [HttpPost("tuwaiqpay/confirm")]
+    public async Task<IActionResult> ConfirmTuwaiqPay(ConfirmTuwaiqRequest request)
+    {
+        var (order, error) = await _tuwaiq.ConfirmAsync(request.OrderNumber, request.Phone);
+
+        if (order is null)
+        {
+            return BadRequest(new { message = error });
+        }
+
+        return Ok(order);
     }
 
     [AllowAnonymous]
@@ -175,7 +224,10 @@ public class OrdersController : ControllerBase
     public async Task<IActionResult> Track(TrackOrderRequest request)
     {
         var order = await _orders.TrackAsync(request.OrderNumber, request.Phone);
-        return order is null ? NotFound(new { message = "Order not found." }) : Ok(order);
+
+        return order is null
+            ? NotFound(new { message = "Order not found." })
+            : Ok(order);
     }
 
     [EnableRateLimiting("activity")]

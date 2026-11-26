@@ -118,6 +118,12 @@ public class Order
 
     public string? TampayStatus { get; set; }
 
+    public string? TuwaiqMerchantTxId { get; set; }
+
+    public long? TuwaiqBillId { get; set; }
+
+    public string? AdsPayload { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public User? User { get; set; }
