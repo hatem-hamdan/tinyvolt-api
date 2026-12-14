@@ -40,6 +40,7 @@ builder.Services.AddSingleton(emailSettings);
 builder.Services.AddSingleton(tiktokSettings);
 builder.Services.AddSingleton(snapSettings);
 builder.Services.AddSingleton<JwtTokenGenerator>();
+builder.Services.AddSingleton<OrderLinks>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<MailService>();
 builder.Services.AddScoped<AuthService>();

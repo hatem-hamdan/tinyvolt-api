@@ -22,6 +22,7 @@ public class OrdersController : ControllerBase
     private readonly ReturnService _returns;
     private readonly TikTokEventsService _tiktok;
     private readonly SnapEventsService _snap;
+    private readonly OrderLinks _links;
 
     public OrdersController(
         OrderService orders,
@@ -31,8 +32,10 @@ public class OrdersController : ControllerBase
         TuwaiqPaySettings tuwaiqSettings,
         ReturnService returns,
         TikTokEventsService tiktok,
-        SnapEventsService snap)
+        SnapEventsService snap,
+        OrderLinks links)
     {
+        _links = links;
         _orders = orders;
         _paypal = paypal;
         _paypalSettings = paypalSettings;
@@ -139,7 +142,7 @@ public class OrdersController : ControllerBase
             return BadRequest(new { message = error });
         }
 
-        return Ok(order);
+        return Ok(Keyed(order));
     }
 
     [AllowAnonymous]
@@ -169,7 +172,7 @@ public class OrdersController : ControllerBase
             // Order is already saved; ads tracking must not block checkout.
         }
 
-        return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, order);
+        return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, Keyed(order));
     }
 
     [AllowAnonymous]
@@ -181,7 +184,23 @@ public class OrdersController : ControllerBase
 
         return order is null
             ? NotFound(new { message = "Order not found." })
-            : Ok(order);
+            : Ok(Keyed(order));
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("activity")]
+    [HttpGet("link/{orderNumber}")]
+    public async Task<IActionResult> GetByLink(string orderNumber, [FromQuery] string? k)
+    {
+        // Same answer for a wrong key and a missing order, so the link reveals nothing.
+        if (!_links.Verify(orderNumber, k))
+        {
+            return NotFound(new { message = "Order not found." });
+        }
+
+        var order = await _orders.GetByLinkAsync(orderNumber);
+
+        return order is null ? NotFound(new { message = "Order not found." }) : Ok(Keyed(order));
     }
 
     [EnableRateLimiting("activity")]
@@ -193,7 +212,7 @@ public class OrdersController : ControllerBase
             return Unauthorized();
         }
 
-        return Ok(await _orders.GetForUserAsync(userId));
+        return Ok((await _orders.GetForUserAsync(userId)).Select(Keyed).ToList());
     }
 
     [HttpGet("{orderNumber}")]
@@ -206,7 +225,7 @@ public class OrdersController : ControllerBase
 
         var order = await _orders.GetByNumberAsync(userId, orderNumber);
 
-        return order is null ? NotFound(new { message = "Order not found." }) : Ok(order);
+        return order is null ? NotFound(new { message = "Order not found." }) : Ok(Keyed(order));
     }
 
     [AllowAnonymous]
@@ -234,7 +253,13 @@ public class OrdersController : ControllerBase
                 : BadRequest(new { message = error });
         }
 
-        return Ok(order);
+        return Ok(Keyed(order));
+    }
+
+    private OrderDto Keyed(OrderDto order)
+    {
+        order.AccessKey = _links.Sign(order.OrderNumber);
+        return order;
     }
 
     private bool TryGetUserId(out int userId)
