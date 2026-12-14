@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="TinyVolt.Api/TinyVolt.Api.csproj" />
+  <Project Path="TinyVolt.Business/TinyVolt.Business.csproj" />
+  <Project Path="TinyVolt.DataAccess/TinyVolt.DataAccess.csproj" />
+</Solution>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TINYVOLT trial store</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--fg:#111114;--muted:#6a6a73;--card:#f5f5f7;--line:#e4e4e8;--a:#14b36b;--ad:#0b8a52}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;line-height:1.55}
+button,input,select,textarea{font:inherit;color:inherit}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:1080px;margin:auto;padding:14px 20px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+.logo{font-weight:800;font-size:22px;letter-spacing:1px;cursor:pointer}.logo i{color:var(--a);font-style:normal}
+.nav .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{background:var(--fg);color:var(--bg);border:0;border-radius:999px;padding:12px 18px;font-weight:700;cursor:pointer}
+.btn.g1{background:var(--a);color:#fff}.btn.s{padding:7px 14px;font-size:13px}.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.cur button{font-size:12px;font-weight:700;border:1px solid var(--line);background:transparent;padding:5px 10px;cursor:pointer}
+.cur button:first-child{border-radius:999px 0 0 999px}.cur button:last-child{border-radius:0 999px 999px 0;border-left:0}.cur .on{background:var(--fg);color:var(--bg)}
+.wrap{max-width:1080px;margin:auto;padding:18px 20px 48px}
+.note{background:#fff8e8;color:#8a5a00;text-align:center;font-size:13px;font-weight:600;padding:8px 12px}
+.hero{border-radius:28px;background:var(--card);padding:36px;display:grid;grid-template-columns:1.1fr .9fr;gap:20px;align-items:center}
+.hero img,.shot{width:100%;border-radius:18px;display:block;object-fit:cover}
+.hero h1{font-size:44px;line-height:1.05;margin:8px 0 12px;letter-spacing:-1px}
+.muted{color:var(--muted)} h2{font-size:28px;margin:42px 0 8px} .sub{color:var(--muted);margin:0 0 16px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{background:var(--card);border-radius:18px;padding:16px}
+.card img{width:100%;height:180px;object-fit:cover;border-radius:12px;margin-bottom:8px}
+.st{color:#f5a623;letter-spacing:2px}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.gal{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ch{display:flex;gap:8px;flex-wrap:wrap}
+.ch button{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:8px 14px;cursor:pointer;font-weight:600}
+.ch button.on{border-color:var(--fg)}
+.pr{font-size:28px;font-weight:800}
+.lb{font-weight:700;margin:14px 0 6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.err{color:#d64545;font-size:13px;min-height:18px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;justify-content:flex-end;z-index:8}.ov.show{display:flex}
+.pn{background:var(--bg);width:min(420px,100%);height:100%;overflow:auto;padding:18px}
+.line{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sum{display:flex;justify-content:space-between;font-weight:800;font-size:18px;margin:12px 0}
+.msg{max-width:80%;border-radius:16px;padding:10px 12px;margin:8px 0}.msg.customer{background:var(--card)}.msg.admin{background:#e8f8ef;margin-left:auto}
+.pill{display:inline-block;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:700;background:var(--card)}
+@media(max-width:780px){.hero,.pg,.grid4,.grid3{grid-template-columns:1fr}.hero h1{font-size:32px}}
+</style>
+</head>
+<body>
+<div class="note" id="detectNote">Trial store. Nothing is saved. This is not the live shop.</div>
+<div class="nav">
+  <div class="logo" id="homeBtn">TINY<i>VOLT</i></div>
+  <div class="r">
+    <span class="cur"><button type="button" data-cur="0">USD $</button><button type="button" data-cur="1">GBP £</button></span>
+    <button class="btn s ghost" id="ordersBtn" type="button">Your orders</button>
+    <button class="btn s ghost" id="deskBtn" type="button">Store desk</button>
+    <button class="btn s ghost" id="bagBtn" type="button">Bag</button>
+  </div>
+</div>
+<div class="wrap" id="app"></div>
+<div class="ov" id="bag"><div class="pn" id="bagBody"></div></div>
+<script>
+const PRICES={"2000 mAh":[24.99,19.99],"4000 mAh":[34.99,27.99]};
+const SHIP=[7,5.5];
+const STATES="Alabama,Alaska,Arizona,Arkansas,California,Colorado,Connecticut,Delaware,Florida,Georgia,Hawaii,Idaho,Illinois,Indiana,Iowa,Kansas,Kentucky,Louisiana,Maine,Maryland,Massachusetts,Michigan,Minnesota,Mississippi,Missouri,Montana,Nebraska,Nevada,New Hampshire,New Jersey,New Mexico,New York,North Carolina,North Dakota,Ohio,Oklahoma,Oregon,Pennsylvania,Rhode Island,South Carolina,South Dakota,Tennessee,Texas,Utah,Vermont,Virginia,Washington,West Virginia,Wisconsin,Wyoming,District of Columbia".split(",");
+const REVIEWS=[
+ {name:"James",stars:"★★★★★",text:"Lives on my keys now. Saved me twice this week.",photo:"trial/review-keys.jpg"},
+ {name:"Emily",stars:"★★★★★",text:"Love that the cables are built in. Nothing to tangle.",photo:"trial/review-bag.jpg"},
+ {name:"Olivia",stars:"★★★★☆",text:"Great little backup, and the flashlight is a bonus.",photo:"trial/review-night.jpg"},
+ {name:"Daniel",stars:"★★★★★",text:"Used it at a cafe when my phone hit 4%. Cable reached without a fuss.",photo:"trial/review-cafe.jpg"},
+ {name:"Maya",stars:"★★★★★",text:"Clipped it to my bag and forgot it was there until I needed it.",photo:"trial/review-bag.jpg"},
+ {name:"Noah",stars:"★★★★☆",text:"The 2000 is enough for a top-up. I wish the loop was slightly wider.",photo:"trial/review-keys.jpg"}
+];
+const tz=Intl.DateTimeFormat().resolvedOptions().timeZone||"";
+let cur=0, country="United States", detectNote="This device is outside the US and UK, so the store opened in dollars. You can switch it.";
+if(tz==="Europe/London"){cur=1;country="United Kingdom";detectNote="This device looks like the UK, so prices opened in pounds.";}
+else if(tz.startsWith("America/")){detectNote="This device looks like the US, so prices opened in dollars.";}
+let view="home", color="Black", capacity="4000 mAh", qty=1;
+let cart=[];
+let form={name:"",phone:"",phone2:"",city:"",state:"",address:"",code:""};
+let orders=[{
+  id:"TV-1842", name:"James Cole", phone:"+44 7700 900218", address:"14 King Street, Flat 4B", city:"London", region:"", code:"SW1A 1AA", country:"United Kingdom",
+  item:"Black · 4000 mAh × 1", total:"£33.49", status:"Preparing",
+  messages:[{from:"customer",text:"The courier missed me. Please use the King Street entrance, flat 4B."}]
+}];
+let carts=[{who:"Sara Bennett", item:"White · 2000 mAh × 1", when:"12 minutes ago"}];
+let visits=[{ip:"81.2.69.142", place:"London", when:"20 minutes ago"},{ip:"64.233.160.10", place:"United States", when:"1 hour ago"}];
+let activeOrder="TV-1842", deskTab="orders", role="admin", err="";
+
+function money(n){return (cur?"£":"$")+Number(n).toFixed(2)}
+function priceOf(cap){return PRICES[cap][cur]}
+function units(){return cart.reduce((s,l)=>s+l.qty,0)}
+function goods(){return cart.reduce((s,l)=>s+priceOf(l.capacity)*l.qty,0)}
+function shipCost(){return units()>=2?0:SHIP[cur]}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function postalName(){return country==="United Kingdom"?"Postcode":"ZIP code"}
+function syncCur(){document.querySelectorAll("[data-cur]").forEach(b=>b.classList.toggle("on",+b.dataset.cur===cur));document.getElementById("bagBtn").textContent="Bag"+(units()?" ("+units()+")":"");}
+
+function home(){
+  return `<div class="hero"><div><div class="muted" style="font-weight:800;letter-spacing:2px;color:var(--ad)">POCKET POWER</div><h1>Power that clips to your keys.</h1><p class="muted">A tiny power bank with Lightning and USB-C cables built in. 2000 mAh ${money(24.99)} · 4000 mAh ${money(34.99)}.</p><button class="btn g1" id="shop" type="button">Shop now</button><p class="muted">Shipping ${money(SHIP[cur])} · free when you buy 2</p></div><img src="trial/a.jpg" alt="Keychain power bank"></div>
+  <h2>What customers say</h2><p class="sub">Sample photos, invented for this trial.</p><div class="grid3">${REVIEWS.map(r=>`<div class="card"><img src="${r.photo}" alt=""><div class="st">${r.stars}</div><p>${esc(r.text)}</p><b>${esc(r.name)}</b></div>`).join("")}</div>
+  <h2>FAQ</h2><div class="card"><b>Which phones?</b><p class="muted">Lightning for iPhone, USB-C for Android.</p><b>Shipping</b><p class="muted">US and UK. ${money(SHIP[cur])} for one item, free for two or more.</p></div>`;
+}
+function product(){
+  const shots=["a","b","c","d"].map(n=>`<img class="shot" src="trial/${n}.jpg" alt="">`).join("");
+  return `<button class="btn s ghost" id="backHome" type="button">← Store</button><div class="pg" style="margin-top:12px"><div class="gal">${shots}</div><div><h1 style="margin:0">Keychain Power Bank</h1><div class="pr">${money(priceOf(capacity))}</div><p class="muted">Black or White · 2000 or 4000 mAh</p>
+  <div class="lb">Color</div><div class="ch">${["Black","White"].map(v=>`<button type="button" data-color="${v}" class="${color===v?"on":""}">${v}</button>`).join("")}</div>
+  <div class="lb">Capacity</div><div class="ch">${Object.keys(PRICES).map(v=>`<button type="button" data-cap="${v}" class="${capacity===v?"on":""}">${v} · ${money(priceOf(v))}</button>`).join("")}</div>
+  <div class="lb">Quantity</div><div class="ch"><button type="button" id="qminus">−</button><b style="padding:8px 12px">${qty}</b><button type="button" id="qplus">+</button></div>
+  <button class="btn g1" id="add" type="button" style="margin-top:16px">Add to bag · ${money(priceOf(capacity)*qty)}</button></div></div>`;
+}
+function checkout(){
+  const stateField=country==="United States"?`<div><div class="lb">State</div><select id="state"><option value="">Select a state</option>${STATES.map(s=>`<option ${form.state===s?"selected":""}>${s}</option>`).join("")}</select></div>`:"";
+  const lines=cart.map(l=>`<div class="line"><span>${esc(l.color)} · ${esc(l.capacity)} × ${l.qty}</span><b>${money(priceOf(l.capacity)*l.qty)}</b></div>`).join("");
+  return `<button class="btn s ghost" id="backHome" type="button">← Store</button><h2 style="text-align:left">Checkout</h2><div class="pg"><div>${lines}<div class="line"><span>Shipping</span><b>${shipCost()?money(shipCost()):"Free"}</b></div><div class="sum"><span>Total</span><span>${money(goods()+shipCost())}</span></div><p class="muted">PayPal is skipped in this trial. The button only creates a sample order.</p></div>
+  <form id="check"><div class="row"><div><div class="lb">Full name</div><input id="name" value="${esc(form.name)}"></div><div><div class="lb">Phone number</div><input id="phone" value="${esc(form.phone)}"></div></div>
+  <div class="row"><div><div class="lb">Confirm phone number</div><input id="phone2" value="${esc(form.phone2)}"></div><div><div class="lb">Country</div><select id="country"><option ${country==="United States"?"selected":""}>United States</option><option ${country==="United Kingdom"?"selected":""}>United Kingdom</option></select></div></div>
+  <div class="row"><div><div class="lb">City</div><input id="city" value="${esc(form.city)}"></div>${stateField}</div>
+  <div class="lb">Address</div><input id="address" value="${esc(form.address)}"><div class="lb">${postalName()}</div><input id="code" value="${esc(form.code)}"><p class="err">${esc(err)}</p><button class="btn g1" type="submit">Place trial order · ${money(goods()+shipCost())}</button></form></div>`;
+}
+function orderView(o,asCustomer){
+  const thread=o.messages.map(m=>`<div class="msg ${m.from}"><b>${m.from==="admin"?"TINYVOLT":esc(o.name)}</b>${esc(m.text)}</div>`).join("")||`<p class="muted">No messages yet.</p>`;
+  const statuses=asCustomer?"":`<div class="ch" style="margin:8px 0">${["Placed","Preparing","Shipped","Delivered"].map(s=>`<button type="button" data-status="${s}" class="${o.status===s?"on":""}">${s}</button>`).join("")}</div>`;
+  return `<h2 style="text-align:left;margin-top:0">${esc(o.id)}</h2><span class="pill">${esc(o.status)}</span><p>${esc(o.name)} · ${esc(o.phone)}<br>${esc(o.address)}, ${esc(o.city)} ${esc(o.code)}<br>${esc(o.item)} · ${esc(o.total)}</p>${statuses}<div>${thread}</div><div class="row"><textarea id="draft" rows="2" placeholder="${asCustomer?"Message the store":"Reply to the customer"}"></textarea></div><button class="btn g1" id="sendMsg" type="button" style="margin-top:8px">Send</button>`;
+}
+function desk(){
+  const tabs=`<div class="ch"><button type="button" data-tab="orders" class="${deskTab==="orders"?"on":""}">Orders</button><button type="button" data-tab="carts" class="${deskTab==="carts"?"on":""}">In bag, not paid</button><button type="button" data-tab="visits" class="${deskTab==="visits"?"on":""}">Visits</button></div>`;
+  let body="";
+  if(deskTab==="orders") body=`<div class="grid3" style="margin-top:12px">${orders.map(o=>`<button class="card" type="button" data-open="${o.id}" style="text-align:left;cursor:pointer"><b>${esc(o.id)}</b><div class="muted">${esc(o.name)} · ${esc(o.status)}</div><div>${esc(o.item)}</div></button>`).join("")}</div>`+(orders.find(o=>o.id===activeOrder)?`<div class="card" style="margin-top:12px">${orderView(orders.find(o=>o.id===activeOrder),false)}</div>`:"");
+  if(deskTab==="carts") body=`<div style="margin-top:12px">${carts.map(c=>`<div class="line"><span>${esc(c.who)} added ${esc(c.item)}</span><span class="muted">${esc(c.when)}</span></div>`).join("")||"<p>No bag activity yet. Add a product in the shop and come back.</p>"}</div>`;
+  if(deskTab==="visits") body=`<div style="margin-top:12px">${visits.map(v=>`<div class="line"><span>${esc(v.ip)} · ${esc(v.place)}</span><span class="muted">${esc(v.when)}</span></div>`).join("")}<p class="muted">These visit rows are samples, so you can see the shape. A real site would record the visitor IP on the server.</p></div>`;
+  return `<h2 style="text-align:left">Store desk</h2><p class="sub">This is the admin side. The shop buttons above are the customer side.</p>${tabs}${body}`;
+}
+function ordersPage(){
+  const mine=orders.filter(o=>o.id!=="TV-1842");
+  const list=(mine.length?mine:[]).map(o=>`<button class="card" type="button" data-mine="${o.id}" style="text-align:left;cursor:pointer;margin-bottom:8px"><b>${esc(o.id)}</b><div class="muted">${esc(o.status)} · ${esc(o.total)}</div></button>`).join("")||`<p>You have no trial orders yet. Add something to the bag and check out.</p>`;
+  const open=orders.find(o=>o.id===activeOrder&&o.id!=="TV-1842");
+  return `<h2 style="text-align:left">Your orders</h2>${list}${open?`<div class="card">${orderView(open,true)}</div>`:""}`;
+}
+function render(){
+  syncCur();
+  const html=view==="home"?home():view==="product"?product():view==="checkout"?checkout():view==="desk"?desk():ordersPage();
+  document.getElementById("app").innerHTML=html;
+  document.getElementById("detectNote").textContent="Trial store · nothing is saved. "+detectNote;
+}
+function readForm(){
+  const g=id=>document.getElementById(id);
+  if(!g("name")) return;
+  form={name:g("name").value.trim(),phone:g("phone").value.trim(),phone2:g("phone2").value.trim(),city:g("city").value.trim(),state:g("state")?g("state").value:"",address:g("address").value.trim(),code:g("code").value.trim()};
+  country=g("country").value;
+  cur=country==="United Kingdom"?1:0;
+}
+document.getElementById("homeBtn").onclick=()=>{view="home";render();};
+document.getElementById("ordersBtn").onclick=()=>{view="orders";render();};
+document.getElementById("deskBtn").onclick=()=>{view="desk";role="admin";render();};
+document.getElementById("bagBtn").onclick=()=>{document.getElementById("bag").classList.add("show");drawBag();};
+document.body.addEventListener("click",e=>{
+  const t=e.target;
+  if(t.dataset.cur!==undefined){cur=+t.dataset.cur;country=cur?"United Kingdom":"United States";render();return;}
+  if(t.id==="shop"){view="product";render();}
+  if(t.id==="backHome"){view="home";render();}
+  if(t.dataset.color){color=t.dataset.color;render();}
+  if(t.dataset.cap){capacity=t.dataset.cap;render();}
+  if(t.id==="qminus"){qty=Math.max(1,qty-1);render();}
+  if(t.id==="qplus"){qty+=1;render();}
+  if(t.id==="add"){cart.push({color,capacity,qty});carts.unshift({who:"You, in this trial",item:color+" · "+capacity+" × "+qty,when:"Just now"});qty=1;document.getElementById("bag").classList.add("show");drawBag();syncCur();}
+  if(t.id==="toCheck"){if(!cart.length)return;view="checkout";err="";document.getElementById("bag").classList.remove("show");render();}
+  if(t.dataset.tab){deskTab=t.dataset.tab;render();}
+  if(t.dataset.open){activeOrder=t.dataset.open;render();}
+  if(t.dataset.mine){activeOrder=t.dataset.mine;render();}
+  if(t.dataset.status){const o=orders.find(x=>x.id===activeOrder);if(o){o.status=t.dataset.status;render();}}
+  if(t.id==="sendMsg"){const o=orders.find(x=>x.id===activeOrder);const text=(document.getElementById("draft").value||"").trim();if(o&&text){o.messages.push({from:view==="desk"?"admin":"customer",text});render();}}
+  if(t.id==="closeBag")document.getElementById("bag").classList.remove("show");
+});
+document.body.addEventListener("change",e=>{if(e.target.id==="country"){readForm();render();}});
+document.body.addEventListener("submit",e=>{
+  if(e.target.id!=="check")return;
+  e.preventDefault();
+  readForm();
+  if(!form.name||!form.phone||!form.address||!form.city||!form.code){err="Enter your name, phone, address, city, and "+postalName()+".";render();return;}
+  if(form.phone!==form.phone2){err="The two phone numbers do not match.";render();return;}
+  if(country==="United States"&&!form.state){err="Choose a state.";render();return;}
+  const id="TV-"+Math.floor(2000+Math.random()*7000);
+  const o={id,name:form.name,phone:form.phone,address:form.address,city:form.city,region:form.state,code:form.code,country,item:cart.map(l=>l.color+" · "+l.capacity+" × "+l.qty).join(", "),total:money(goods()+shipCost()),status:"Placed",messages:[]};
+  orders.unshift(o);cart=[];activeOrder=id;view="orders";err="";render();
+});
+function drawBag(){
+  const lines=cart.length?cart.map(l=>`<div class="line"><span>${esc(l.color)} · ${esc(l.capacity)} × ${l.qty}</span><b>${money(priceOf(l.capacity)*l.qty)}</b></div>`).join(""):"<p>Your bag is empty.</p>";
+  document.getElementById("bagBody").innerHTML=`<button class="btn s ghost" id="closeBag" type="button">Close</button><h2 style="text-align:left">Bag</h2>${lines}<div class="line"><span>Shipping</span><b>${cart.length?(shipCost()?money(shipCost()):"Free"):"—"}</b></div><div class="sum"><span>Total</span><span>${cart.length?money(goods()+shipCost()):money(0)}</span></div>${cart.length?`<button class="btn g1" id="toCheck" type="button">Checkout</button>`:""}`;
+}
+render();
+</script>
+</body>
+</html>

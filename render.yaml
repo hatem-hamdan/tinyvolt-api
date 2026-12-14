@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: tinyvolt-api
+    runtime: docker
+    region: ohio
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__TinyVolt
+        sync: false
+      - key: Jwt__Key
+        sync: false
+      - key: Jwt__Issuer
+        value: TinyVolt.Api
+      - key: Jwt__Audience
+        value: TinyVolt.Web
+      - key: Google__ClientId
+        sync: false
+      - key: PayPal__ClientId
+        sync: false
+      - key: PayPal__Secret
+        sync: false
+      - key: PayPal__Mode
+        value: sandbox
+      - key: TuwaiqPay__Username
+        sync: false
+      - key: TuwaiqPay__Password
+        sync: false
+      - key: TuwaiqPay__UserNameType
+        value: MOBILE
+      - key: TuwaiqPay__BaseUrl
+        value: https://onboarding-prod.tuwaiqpay.com.sa
+      - key: TuwaiqPay__SiteUrl
+        value: https://nexuvosaudi.shop
+      - key: TuwaiqPay__WebhookSecret
+        sync: false
+      - key: TuwaiqPay__WebhookHeaderName
+        value: x-signature
+      - key: Cors__Origins__0
+        value: https://nexuvosaudi.shop
+      - key: Cors__Origins__1
+        value: https://www.nexuvosaudi.shop
+      - key: Cors__Origins__2
+        value: https://tinyvolt-web.vercel.app

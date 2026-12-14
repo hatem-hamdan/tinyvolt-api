@@ -1,0 +1,790 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using TinyVolt.Business.DTOs;
+using TinyVolt.DataAccess;
+
+namespace TinyVolt.Business.Services;
+
+public class OrderService
+{
+    public const decimal CodShippingSar = 8m;
+
+    private readonly TinyVoltContext _db;
+    private readonly ILogger<OrderService> _log;
+
+    public OrderService(TinyVoltContext db, ILogger<OrderService> log)
+    {
+        _db = db;
+        _log = log;
+    }
+
+    public async Task<(decimal? Total, string? Error)> QuoteAsync(int userId, CreateOrderRequest request)
+    {
+        var (order, error) = await BuildAsync(userId, request, "COD");
+
+        return (order?.Total, error);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> SavePaidAsync(int userId, CreateOrderRequest request, string paypalOrderId)
+    {
+        var existing = await _db.Orders
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.PaypalOrderId == paypalOrderId);
+
+        if (existing is not null)
+        {
+            return existing.UserID == userId
+                ? (ToDto(existing), null)
+                : (null, "This payment is already used.");
+        }
+
+        var (order, error) = await BuildAsync(userId, request, "PayPal");
+
+        if (order is null)
+        {
+            return (null, error);
+        }
+
+        order.PaypalOrderId = paypalOrderId;
+        order.PaymentMethod = "PayPal";
+        var (saved, saveError) = await PersistAsync(order, takeStock: true);
+
+        if (saved is null)
+        {
+            return (null, saveError);
+        }
+
+        _log.LogInformation("Order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
+
+        return (saved, null);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> CreateTuwaiqPendingAsync(int? userId, CreateOrderRequest request)
+    {
+        var (order, error) = await BuildAsync(userId, request, "TuwaiqPay");
+
+        if (order is null)
+        {
+            return (null, error);
+        }
+
+        order.Status = "Pending";
+        order.PaymentMethod = "TuwaiqPay";
+        order.TampayStatus = "pending";
+        order.AdsPayload = PackAds(request);
+        var (saved, pendingError) = await PersistAsync(order, takeStock: false);
+
+        if (saved is null)
+        {
+            return (null, pendingError);
+        }
+
+        _log.LogInformation("Tuwaiq pending {OrderNumber} total {Total} for user {UserId}", order.OrderNumber, order.Total, userId);
+
+        return (saved, null);
+    }
+
+    public async Task<OrderDto?> AttachTuwaiqBillAsync(string orderNumber, string transactionId, string merchantTransactionId, long? billId)
+    {
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.OrderNumber == orderNumber && o.PaymentMethod == "TuwaiqPay");
+
+        if (order is null)
+        {
+            return null;
+        }
+
+        order.TampayOrderId = transactionId;
+        order.TuwaiqMerchantTxId = string.IsNullOrWhiteSpace(merchantTransactionId) ? null : merchantTransactionId;
+        order.TuwaiqBillId = billId;
+        order.TampayStatus = "pending";
+        await _db.SaveChangesAsync();
+        return ToDto(order);
+    }
+
+    public async Task<(OrderDto? Order, OrderAdsPayload? Ads, string? Error)> MarkTuwaiqPaidAsync(
+        string? transactionId,
+        string? merchantTransactionId,
+        long? billId,
+        decimal? amount)
+    {
+        Order? order = null;
+
+        if (!string.IsNullOrWhiteSpace(transactionId))
+        {
+            order = await _db.Orders
+                .Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.TampayOrderId == transactionId);
+        }
+
+        if (order is null && !string.IsNullOrWhiteSpace(merchantTransactionId))
+        {
+            order = await _db.Orders
+                .Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.TuwaiqMerchantTxId == merchantTransactionId);
+        }
+
+        if (order is null && billId is > 0)
+        {
+            order = await _db.Orders
+                .Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.TuwaiqBillId == billId);
+        }
+
+        if (order is null)
+        {
+            return (null, null, "Order not found");
+        }
+
+        if (amount is decimal paid && Math.Abs(paid - order.Total) > 0.05m)
+        {
+            return (null, null, "Amount mismatch");
+        }
+
+        if (order.Status == "Placed" && string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase))
+        {
+            return (ToDto(order), UnpackAds(order.AdsPayload), null);
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        var stockError = await DeductStockAsync(order);
+
+        if (stockError is not null)
+        {
+            return (null, null, stockError);
+        }
+
+        order.Status = "Placed";
+        order.PaymentMethod = "TuwaiqPay";
+        order.TampayStatus = "paid";
+        var saveError = await SaveOrderAsync();
+
+        if (saveError is not null)
+        {
+            return (null, null, saveError);
+        }
+
+        await tx.CommitAsync();
+        await BumpSoldCountAsync();
+        _log.LogInformation("Tuwaiq paid {OrderNumber} total {Total}", order.OrderNumber, order.Total);
+
+        return (ToDto(order), UnpackAds(order.AdsPayload), null);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> GetTuwaiqPaidAsync(string orderNumber, string? phone)
+    {
+        var number = (orderNumber ?? "").Trim();
+
+        if (number.Length < 4)
+        {
+            return (null, "Order not found.");
+        }
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == number && o.PaymentMethod == "TuwaiqPay");
+
+        if (order is null)
+        {
+            return (null, "Order not found.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(phone))
+        {
+            var want = NormalizePhone(phone);
+            var have = NormalizePhone(order.Phone);
+
+            if (want.Length >= 9 && have != want)
+            {
+                return (null, "Order not found.");
+            }
+        }
+
+        if (order.Status != "Placed" || !string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, "The payment is not confirmed yet.");
+        }
+
+        return (ToDto(order), null);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> CreateCodAsync(int? userId, CreateOrderRequest request)
+    {
+        var (order, error) = await BuildAsync(userId, request, "COD");
+
+        if (order is null)
+        {
+            return (null, error);
+        }
+
+        order.Status = "Placed";
+        order.PaymentMethod = "COD";
+        order.AdsPayload = PackAds(request);
+        var (saved, saveError) = await PersistAsync(order, takeStock: true);
+
+        if (saved is null)
+        {
+            return (null, saveError);
+        }
+
+        _log.LogInformation("COD order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
+
+        return (saved, null);
+    }
+
+    private async Task<(OrderDto? Order, string? Error)> PersistAsync(Order order, bool takeStock)
+    {
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        if (takeStock)
+        {
+            var stockError = await DeductStockAsync(order);
+
+            if (stockError is not null)
+            {
+                return (null, stockError);
+            }
+        }
+
+        _db.Orders.Add(order);
+        var saveError = await SaveOrderAsync();
+
+        if (saveError is not null)
+        {
+            return (null, saveError);
+        }
+
+        await tx.CommitAsync();
+
+        if (order.Status == "Placed")
+        {
+            await BumpSoldCountAsync();
+        }
+
+        return (ToDto(order), null);
+    }
+
+    private Task<string?> DeductStockAsync(Order order)
+    {
+        return Task.FromResult<string?>(null);
+    }
+
+    private async Task<string?> SaveOrderAsync()
+    {
+        try
+        {
+            await _db.SaveChangesAsync();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return MapSaveError(ex);
+        }
+    }
+
+    private string MapSaveError(Exception ex)
+    {
+        _log.LogError(ex, "Order save failed");
+        var text = ex.GetBaseException().Message;
+
+        if (text.Contains("Currency", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("CK_Orders", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("trg_Orders", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("SoldCount", StringComparison.OrdinalIgnoreCase))
+        {
+            return "The database still blocks SAR. Run the currency SQL.";
+        }
+
+        return "Could not place the order. Try again.";
+    }
+
+    private async Task BumpSoldCountAsync()
+    {
+        try
+        {
+            await _db.Database.ExecuteSqlRawAsync(
+                """
+                IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'SoldCount')
+                    INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'SoldCount', N'1842');
+                UPDATE dbo.StoreSettings
+                SET SettingValue = CONVERT(varchar(20),
+                    CASE WHEN ISNUMERIC(SettingValue) = 1 THEN CONVERT(int, SettingValue) ELSE 1842 END + 1)
+                WHERE SettingKey = N'SoldCount';
+                """);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Could not bump sold count");
+        }
+    }
+
+    private async Task<(Order? Order, string? Error)> BuildAsync(int? userId, CreateOrderRequest request, string paymentMethod)
+    {
+        User? user = null;
+
+        if (userId is > 0)
+        {
+            user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);
+        }
+
+        if (user is null)
+        {
+            user = await EnsureGuestUserAsync();
+        }
+
+        var quantities = request.Items
+            .GroupBy(i => i.VariantID)
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+
+        var variants = await _db.Variants
+            .AsNoTracking()
+            .Where(v => quantities.Keys.Contains(v.VariantID))
+            .ToListAsync();
+
+        if (variants.Count != quantities.Count)
+        {
+            return (null, "One or more items are no longer available.");
+        }
+
+        var country = request.Country.Trim();
+        var region = string.IsNullOrWhiteSpace(request.Region) ? null : request.Region.Trim();
+
+        if (country == "United States")
+        {
+            if (request.Currency != "USD")
+            {
+                return (null, "United States orders are charged in USD.");
+            }
+
+            if (region is null || !UsStates.All.Contains(region))
+            {
+                return (null, "Choose a state.");
+            }
+        }
+        else if (country == "United Kingdom")
+        {
+            if (request.Currency != "GBP")
+            {
+                return (null, "United Kingdom orders are charged in GBP.");
+            }
+        }
+        else if (country == "Saudi Arabia")
+        {
+            if (request.Currency != "SAR")
+            {
+                return (null, "Saudi Arabia orders are charged in SAR.");
+            }
+
+            if (!SaudiAddress.IsValid(region, request.City))
+            {
+                return (null, "Choose a Saudi region and a city in that region.");
+            }
+        }
+        else
+        {
+            return (null, "We currently ship to the United States, the United Kingdom, and Saudi Arabia.");
+        }
+
+        var order = new Order
+        {
+            OrderNumber = await NewOrderNumberAsync(),
+            UserID = user.UserID,
+            FullName = request.FullName.Trim(),
+            Email = user.Email,
+            Phone = request.Phone.Trim(),
+            AddressLine = request.AddressLine.Trim(),
+            City = request.City.Trim(),
+            Region = region,
+            PostalCode = request.PostalCode.Trim(),
+            Country = country,
+            Currency = request.Currency,
+            Status = "Placed",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        foreach (var variant in variants)
+        {
+            var quantity = quantities[variant.VariantID];
+            var unitPrice = request.Currency == "SAR" ? SarUnitPrice(variant.Capacity) : request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
+
+            order.Items.Add(new OrderItem
+            {
+                VariantID = variant.VariantID,
+                Color = variant.Color,
+                Capacity = variant.Capacity,
+                Quantity = quantity,
+                UnitPrice = unitPrice,
+                LineTotal = unitPrice * quantity
+            });
+        }
+
+        var itemTotal = order.Items.Sum(i => i.LineTotal);
+        var units = order.Items.Sum(i => i.Quantity);
+        if (country == "Saudi Arabia" && units >= 2)
+        {
+            itemTotal = Math.Max(0, itemTotal - 25m);
+        }
+
+        order.ShippingAmount = ShippingFor(country, units, request.Currency, paymentMethod);
+        order.Total = itemTotal + order.ShippingAmount;
+
+        return (order, null);
+    }
+
+    public static decimal ShippingFor(string country, int units, string currency, string paymentMethod)
+    {
+        if (country == "Saudi Arabia")
+        {
+            return paymentMethod == "COD" ? CodShippingSar : 0m;
+        }
+
+        return units >= 2 ? 0m : currency == "GBP" ? 5.50m : 7m;
+    }
+
+    public static string PackAds(CreateOrderRequest request)
+    {
+        var payload = new OrderAdsPayload
+        {
+            Ttclid = TrimAds(request.Ttclid),
+            Ttp = TrimAds(request.Ttp),
+            ScClickId = TrimAds(request.ScClickId),
+            ScCookie1 = TrimAds(request.ScCookie1),
+            PageUrl = TrimAds(request.PageUrl, 300)
+        };
+
+        return System.Text.Json.JsonSerializer.Serialize(payload);
+    }
+
+    public static OrderAdsPayload UnpackAds(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return new OrderAdsPayload();
+        }
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<OrderAdsPayload>(raw) ?? new OrderAdsPayload();
+        }
+        catch
+        {
+            return new OrderAdsPayload();
+        }
+    }
+
+    private static string? TrimAds(string? value, int max = 200)
+    {
+        var text = value?.Trim();
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return text.Length <= max ? text : text[..max];
+    }
+
+    public async Task<List<OrderDto>> GetForUserAsync(int userId)
+    {
+        var orders = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .Where(o => o.UserID == userId)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+
+        return orders.Select(ToDto).ToList();
+    }
+
+    public async Task<OrderDto?> GetByNumberAsync(int userId, string orderNumber)
+    {
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == orderNumber && o.UserID == userId);
+
+        return order is null ? null : ToDto(order);
+    }
+
+    public async Task<OrderDto?> TrackAsync(string orderNumber, string phone)
+    {
+        var number = (orderNumber ?? "").Trim();
+        var digits = NormalizePhone(phone);
+
+        if (number.Length < 4 || digits.Length < 9)
+        {
+            return null;
+        }
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == number);
+
+        if (order is null || NormalizePhone(order.Phone) != digits)
+        {
+            return null;
+        }
+
+        return ToDto(order);
+    }
+
+    public async Task<(List<OrderDto>? Orders, string? Error)> GetAllForAdminAsync(int userId)
+    {
+        if (!await IsAdminAsync(userId))
+        {
+            return (null, "Not allowed.");
+        }
+
+        var orders = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+
+        return (orders.Select(ToDto).ToList(), null);
+    }
+
+    public async Task<(OrderDto? Order, string? Error)> GetByNumberForAdminAsync(int userId, string orderNumber)
+    {
+        if (!await IsAdminAsync(userId))
+        {
+            return (null, "Not allowed.");
+        }
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == orderNumber);
+
+        return order is null ? (null, "Order not found.") : (ToDto(order), null);
+    }
+
+    private async Task<bool> IsAdminAsync(int userId)
+    {
+        return await _db.Users.AnyAsync(u => u.UserID == userId && u.Role == "Admin");
+    }
+
+    private async Task<User> EnsureGuestUserAsync()
+    {
+        const string guestEmail = "guest@nexuvosaudi.local";
+        var guest = await _db.Users.FirstOrDefaultAsync(u => u.Email == guestEmail);
+
+        if (guest is not null)
+        {
+            return guest;
+        }
+
+        guest = new User
+        {
+            FullName = "Guest",
+            Email = guestEmail,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(Convert.ToHexString(RandomNumberGenerator.GetBytes(32))),
+            Provider = "email",
+            Role = "Customer",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.Users.Add(guest);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+            return guest;
+        }
+        catch (DbUpdateException)
+        {
+            _db.Entry(guest).State = EntityState.Detached;
+            return await _db.Users.FirstAsync(u => u.Email == guestEmail);
+        }
+    }
+
+    public static string NormalizePhone(string? phone)
+    {
+        var digits = new string((phone ?? "").Where(char.IsDigit).ToArray());
+
+        if (digits.StartsWith("00", StringComparison.Ordinal))
+        {
+            digits = digits[2..];
+        }
+
+        if (digits.Length == 10 && digits.StartsWith("05", StringComparison.Ordinal))
+        {
+            return "966" + digits[1..];
+        }
+
+        if (digits.Length == 9 && digits.StartsWith("5", StringComparison.Ordinal))
+        {
+            return "966" + digits;
+        }
+
+        return digits;
+    }
+
+    private static decimal SarUnitPrice(string? capacity)
+    {
+        if (capacity is not null && capacity.Contains("2000", StringComparison.Ordinal))
+        {
+            return 70m;
+        }
+
+        if (capacity is not null && capacity.Contains("4000", StringComparison.Ordinal))
+        {
+            return 79m;
+        }
+
+        return 79m;
+    }
+
+    private static string ProductLabel(string? capacity)
+    {
+        return capacity is not null && capacity.StartsWith("1500", StringComparison.Ordinal)
+            ? "Mini Power Bank"
+            : "Keychain Power Bank";
+    }
+
+    private async Task<string> NewOrderNumberAsync()
+    {
+        while (true)
+        {
+            var number = "NX-" + RandomNumberGenerator.GetInt32(0, 100_000_000).ToString("D8");
+
+            if (!await _db.Orders.AnyAsync(o => o.OrderNumber == number))
+            {
+                return number;
+            }
+        }
+    }
+
+    private static OrderDto ToDto(Order order) => new()
+    {
+        OrderNumber = order.OrderNumber,
+        FullName = order.FullName,
+        Email = order.Email,
+        AddressLine = order.AddressLine,
+        City = order.City,
+        PostalCode = order.PostalCode,
+        Country = order.Country,
+        Phone = order.Phone,
+        Region = order.Region,
+        Currency = order.Currency,
+        ShippingAmount = order.ShippingAmount,
+        Total = order.Total,
+        Status = order.Status,
+        PaymentMethod = order.PaymentMethod,
+        TrackingNumber = order.TrackingNumber,
+        CreatedAt = order.CreatedAt,
+        Items = order.Items
+            .OrderBy(i => i.OrderItemID)
+            .Select(i => new OrderItemDto
+            {
+                OrderItemID = i.OrderItemID,
+                ProductName = ProductLabel(i.Capacity),
+                Color = i.Color,
+                Capacity = i.Capacity,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice,
+                LineTotal = i.LineTotal
+            })
+            .ToList(),
+        Returns = (order.Returns ?? new List<ReturnRequest>())
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => MapReturn(order, r))
+            .ToList()
+    };
+
+    public static ReturnDto MapReturn(Order order, ReturnRequest request)
+    {
+        var items = request.Items
+            .Select(line =>
+            {
+                var item = order.Items.First(i => i.OrderItemID == line.OrderItemID);
+
+                return new ReturnItemDto
+                {
+                    OrderItemID = line.OrderItemID,
+                    Color = item.Color,
+                    Capacity = item.Capacity,
+                    Quantity = line.Quantity
+                };
+            })
+            .ToList();
+
+        return new ReturnDto
+        {
+            ReturnNumber = request.ReturnNumber,
+            Status = request.Status,
+            Reason = request.Reason,
+            Currency = order.Currency,
+            Amount = RefundAmount(order, request),
+            CreatedAt = request.CreatedAt,
+            Items = items
+        };
+    }
+
+    public static decimal RefundAmount(Order order, ReturnRequest request)
+    {
+        var amount = request.Items.Sum(line =>
+        {
+            var item = order.Items.First(i => i.OrderItemID == line.OrderItemID);
+            return item.UnitPrice * line.Quantity;
+        });
+
+        var closesOrder = order.Items.All(item =>
+        {
+            var already = order.Returns
+                .Where(r => r.Status == "Refunded" && r.ReturnID != request.ReturnID)
+                .SelectMany(r => r.Items)
+                .Where(i => i.OrderItemID == item.OrderItemID)
+                .Sum(i => i.Quantity);
+            var now = request.Items.Where(i => i.OrderItemID == item.OrderItemID).Sum(i => i.Quantity);
+
+            return already + now >= item.Quantity;
+        });
+
+        if (closesOrder)
+        {
+            amount += order.ShippingAmount;
+        }
+
+        var already = order.Returns
+            .Where(r => r.Status == "Refunded" && r.ReturnID != request.ReturnID)
+            .Sum(r => PaidOut(order, r));
+        var room = Math.Max(0, order.Total - already);
+
+        return decimal.Round(Math.Min(amount, room), 2);
+    }
+
+    private static decimal PaidOut(Order order, ReturnRequest request)
+    {
+        var amount = request.Items.Sum(line =>
+        {
+            var item = order.Items.First(i => i.OrderItemID == line.OrderItemID);
+            return item.UnitPrice * line.Quantity;
+        });
+        var closesOrder = order.Items.All(item =>
+        {
+            var kept = order.Returns
+                .Where(r => r.Status == "Refunded" && r.CreatedAt <= request.CreatedAt)
+                .SelectMany(r => r.Items)
+                .Where(i => i.OrderItemID == item.OrderItemID)
+                .Sum(i => i.Quantity);
+
+            return kept >= item.Quantity;
+        });
+
+        if (closesOrder)
+        {
+            amount += order.ShippingAmount;
+        }
+
+        return amount;
+    }
+}

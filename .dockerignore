@@ -1,0 +1,8 @@
+**/.vs
+**/bin
+**/obj
+**/*.user
+**/appsettings.Development.json
+TinyVolt.Web
+TinyVolt.Api/wwwroot
+Database
