@@ -223,13 +223,51 @@ public class OrderService
         return (ToDto(order), null);
     }
 
-    public async Task<(OrderDto? Order, string? Error)> CreateCodAsync(int? userId, CreateOrderRequest request)
+    // Cash orders still open (not delivered or cancelled) allowed per phone number.
+    public const int MaxOpenCodPerPhone = 2;
+
+    public async Task<(OrderDto? Order, string? Error, bool Repeat)> CreateCodAsync(int? userId, CreateOrderRequest request)
     {
         var (order, error) = await BuildAsync(userId, request, "COD");
 
         if (order is null)
         {
-            return (null, error);
+            return (null, error, false);
+        }
+
+        var phone = NormalizePhone(order.Phone);
+
+        if (phone.Length >= 9)
+        {
+            // Phones are stored as typed, so compare after NormalizePhone in memory.
+            // Open cash orders are few, so this list stays small.
+            var open = (await _db.Orders
+                    .AsNoTracking()
+                    .Include(o => o.Items)
+                    .Include(o => o.Returns).ThenInclude(r => r.Items)
+                    .Where(o => o.PaymentMethod == "COD"
+                        && (o.Status == "Placed" || o.Status == "Preparing" || o.Status == "Shipped"))
+                    .ToListAsync())
+                .Where(o => NormalizePhone(o.Phone) == phone)
+                .ToList();
+
+            // Same order sent twice (double tap, or the page sent it again): give back the first one.
+            var twin = open
+                .Where(o => o.Total == order.Total && o.CreatedAt > DateTime.UtcNow.AddMinutes(-10))
+                .OrderByDescending(o => o.CreatedAt)
+                .FirstOrDefault();
+
+            if (twin is not null)
+            {
+                _log.LogInformation("COD repeat for {OrderNumber} returned instead of a new order", twin.OrderNumber);
+                return (ToDto(twin), null, true);
+            }
+
+            if (open.Count >= MaxOpenCodPerPhone)
+            {
+                _log.LogWarning("COD refused: phone already has {Count} open cash orders", open.Count);
+                return (null, "This phone already has open cash orders. Contact us on WhatsApp.", false);
+            }
         }
 
         order.Status = "Placed";
@@ -239,12 +277,12 @@ public class OrderService
 
         if (saved is null)
         {
-            return (null, saveError);
+            return (null, saveError, false);
         }
 
         _log.LogInformation("COD order {OrderNumber} saved for user {UserId} total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
 
-        return (saved, null);
+        return (saved, null, false);
     }
 
     private async Task<(OrderDto? Order, string? Error)> PersistAsync(Order order, bool takeStock)

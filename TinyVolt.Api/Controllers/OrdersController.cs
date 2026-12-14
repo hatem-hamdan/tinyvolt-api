@@ -151,11 +151,17 @@ public class OrdersController : ControllerBase
     public async Task<IActionResult> CreateCod(CreateOrderRequest request)
     {
         int? userId = TryGetUserId(out var id) ? id : null;
-        var (order, error) = await _orders.CreateCodAsync(userId, request);
+        var (order, error, repeat) = await _orders.CreateCodAsync(userId, request);
 
         if (order is null)
         {
             return BadRequest(new { message = error });
+        }
+
+        // A repeated send got the first order back; its purchase was already reported to the ads.
+        if (repeat)
+        {
+            return Ok(Keyed(order));
         }
 
         var ip = ClientIp.Of(HttpContext);
