@@ -546,6 +546,20 @@ public class OrderService
         return ToDto(order);
     }
 
+    // Caller must check the link key first (OrderLinks.Verify).
+    public async Task<OrderDto?> GetByLinkAsync(string orderNumber)
+    {
+        var number = (orderNumber ?? "").Trim();
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == number);
+
+        return order is null ? null : ToDto(order);
+    }
+
     public async Task<(List<OrderDto>? Orders, string? Error)> GetAllForAdminAsync(int userId)
     {
         if (!await IsAdminAsync(userId))

@@ -153,6 +153,10 @@ public class OrderDto
     public List<OrderItemDto> Items { get; set; } = new();
 
     public List<ReturnDto> Returns { get; set; } = new();
+
+    // Key for the private order link. Only sent to someone who already proved access
+    // (owner, phone match, or the link itself).
+    public string? AccessKey { get; set; }
 }
 
 public class OrderItemDto
