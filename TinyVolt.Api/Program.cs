@@ -396,34 +396,6 @@ await using (var scope = app.Services.CreateAsyncScope())
     await command.ExecuteNonQueryAsync();
 
     command.CommandText = """
-        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'ClearNoiseA')
-        BEGIN
-            IF OBJECT_ID(N'dbo.ReturnItems', N'U') IS NOT NULL
-                DELETE FROM dbo.ReturnItems;
-            IF OBJECT_ID(N'dbo.Returns', N'U') IS NOT NULL
-                DELETE FROM dbo.Returns;
-            IF OBJECT_ID(N'dbo.OrderMessages', N'U') IS NOT NULL
-                DELETE FROM dbo.OrderMessages;
-            DELETE FROM dbo.OrderItems;
-            DELETE FROM dbo.Orders;
-            DELETE FROM dbo.CartEvents;
-            DELETE FROM dbo.Visits;
-            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'ClearNoiseA', N'1');
-        END
-        """;
-    await command.ExecuteNonQueryAsync();
-
-    command.CommandText = """
-        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'ClearVisitCacheA')
-        BEGIN
-            DELETE FROM dbo.Visits;
-            DELETE FROM dbo.StoreSettings WHERE SettingKey = N'OwnerIps';
-            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'ClearVisitCacheA', N'1');
-        END
-        """;
-    await command.ExecuteNonQueryAsync();
-
-    command.CommandText = """
         IF OBJECT_ID(N'dbo.ProductReviews', N'U') IS NULL
         BEGIN
             CREATE TABLE dbo.ProductReviews (
