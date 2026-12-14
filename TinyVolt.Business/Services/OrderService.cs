@@ -579,6 +579,53 @@ public class OrderService
         return order is null ? (null, "Order not found.") : (ToDto(order), null);
     }
 
+    public static readonly string[] AdminStatuses = ["Placed", "Preparing", "Shipped", "Delivered"];
+
+    public async Task<(OrderDto? Order, string? Error)> UpdateForAdminAsync(int userId, string orderNumber, UpdateOrderAdminRequest request)
+    {
+        if (!await IsAdminAsync(userId))
+        {
+            return (null, "Not allowed.");
+        }
+
+        var order = await _db.Orders
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == orderNumber);
+
+        if (order is null)
+        {
+            return (null, "Order not found.");
+        }
+
+        // A card order that Tuwaiq has not confirmed stays Pending; it must not be shipped.
+        if (order.Status == "Pending")
+        {
+            return (null, "This order is not paid yet.");
+        }
+
+        if (request.Status is not null)
+        {
+            if (!AdminStatuses.Contains(request.Status))
+            {
+                return (null, "Unknown status.");
+            }
+
+            order.Status = request.Status;
+        }
+
+        if (request.TrackingNumber is not null)
+        {
+            var tracking = request.TrackingNumber.Trim();
+            order.TrackingNumber = tracking.Length == 0 ? null : tracking;
+        }
+
+        await _db.SaveChangesAsync();
+        _log.LogInformation("Admin {UserId} updated {OrderNumber}: status {Status}, tracking {Tracking}", userId, order.OrderNumber, order.Status, order.TrackingNumber);
+
+        return (ToDto(order), null);
+    }
+
     private async Task<bool> IsAdminAsync(int userId)
     {
         return await _db.Users.AnyAsync(u => u.UserID == userId && u.Role == "Admin");

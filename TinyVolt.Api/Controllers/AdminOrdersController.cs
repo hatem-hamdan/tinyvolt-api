@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TinyVolt.Business.DTOs;
 using TinyVolt.Business.Services;
 
 namespace TinyVolt.Api.Controllers;
@@ -52,6 +53,29 @@ public class AdminOrdersController : ControllerBase
             return error == "Not allowed."
                 ? StatusCode(StatusCodes.Status403Forbidden, new { message = error })
                 : NotFound(new { message = error });
+        }
+
+        return Ok(order);
+    }
+
+    [HttpPatch("{orderNumber}")]
+    public async Task<IActionResult> Update(string orderNumber, UpdateOrderAdminRequest request)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var (order, error) = await _orders.UpdateForAdminAsync(userId, orderNumber, request);
+
+        if (order is null)
+        {
+            return error switch
+            {
+                "Not allowed." => StatusCode(StatusCodes.Status403Forbidden, new { message = error }),
+                "Order not found." => NotFound(new { message = error }),
+                _ => BadRequest(new { message = error })
+            };
         }
 
         return Ok(order);
