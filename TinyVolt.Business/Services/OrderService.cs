@@ -153,7 +153,8 @@ public class OrderService
             return (null, null, "Bill mismatch");
         }
 
-        if (order.Status == "Placed" && string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase))
+        // Already paid: a repeated notice changes nothing (the order may be shipped or cancelled by now).
+        if (string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase))
         {
             return (ToDto(order), UnpackAds(order.AdsPayload), null);
         }
@@ -214,7 +215,7 @@ public class OrderService
             }
         }
 
-        if (order.Status != "Placed" || !string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase))
+        if (order.Status == "Pending" || !string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase))
         {
             return (null, "The payment is not confirmed yet.");
         }
@@ -593,7 +594,53 @@ public class OrderService
         return order is null ? (null, "Order not found.") : (ToDto(order), null);
     }
 
-    public static readonly string[] AdminStatuses = ["Placed", "Preparing", "Shipped", "Delivered"];
+    public static readonly string[] AdminStatuses = ["Placed", "Preparing", "Shipped", "Delivered", "Cancelled"];
+
+    // The customer may cancel until the order is shipped.
+    public static readonly string[] CancellableStatuses = ["Placed", "Preparing"];
+
+    public async Task<(OrderDto? Order, string? Error)> CancelAsync(int? userId, string orderNumber, string? phone, bool linkOk)
+    {
+        var number = (orderNumber ?? "").Trim();
+
+        var order = await _db.Orders
+            .Include(o => o.Items)
+            .Include(o => o.Returns).ThenInclude(r => r.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == number);
+
+        if (order is null)
+        {
+            return (null, "Order not found.");
+        }
+
+        var digits = NormalizePhone(phone);
+        var allowed = linkOk
+            || (userId is int id && order.UserID == id)
+            || (digits.Length >= 9 && NormalizePhone(order.Phone) == digits);
+
+        // Same answer as a missing order, so a wrong guess reveals nothing.
+        if (!allowed)
+        {
+            return (null, "Order not found.");
+        }
+
+        if (order.Status == "Cancelled")
+        {
+            return (ToDto(order), null);
+        }
+
+        if (!CancellableStatuses.Contains(order.Status))
+        {
+            return (null, "This order can no longer be cancelled.");
+        }
+
+        order.Status = "Cancelled";
+        order.CancelledAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        _log.LogInformation("Order {OrderNumber} cancelled by customer", order.OrderNumber);
+
+        return (ToDto(order), null);
+    }
 
     public async Task<(OrderDto? Order, string? Error)> UpdateForAdminAsync(int userId, string orderNumber, UpdateOrderAdminRequest request)
     {
@@ -618,7 +665,12 @@ public class OrderService
             return (null, "This order is not paid yet.");
         }
 
-        if (request.Status is not null)
+        if (order.Status == "Cancelled" && request.Status is not null && request.Status != "Cancelled")
+        {
+            return (null, "This order is cancelled.");
+        }
+
+        if (request.Status is not null && request.Status != order.Status)
         {
             if (!AdminStatuses.Contains(request.Status))
             {
@@ -626,6 +678,26 @@ public class OrderService
             }
 
             order.Status = request.Status;
+
+            if (request.Status == "Delivered")
+            {
+                order.DeliveredAt = DateTime.UtcNow;
+            }
+
+            if (request.Status == "Cancelled")
+            {
+                order.CancelledAt = DateTime.UtcNow;
+            }
+        }
+
+        if (request.RefundDone == true)
+        {
+            if (!NeedsRefund(order))
+            {
+                return (null, "Nothing to refund on this order.");
+            }
+
+            order.RefundedAt = DateTime.UtcNow;
         }
 
         if (request.TrackingNumber is not null)
@@ -736,6 +808,14 @@ public class OrderService
         }
     }
 
+    // A paid card order that was cancelled: the money must be sent back by hand.
+    // Cash orders paid nothing, so they never need it.
+    public static bool NeedsRefund(Order order) =>
+        order.Status == "Cancelled"
+        && order.RefundedAt is null
+        && order.PaymentMethod == "TuwaiqPay"
+        && string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase);
+
     private static OrderDto ToDto(Order order) => new()
     {
         OrderNumber = order.OrderNumber,
@@ -754,6 +834,10 @@ public class OrderService
         PaymentMethod = order.PaymentMethod,
         TrackingNumber = order.TrackingNumber,
         CreatedAt = order.CreatedAt,
+        DeliveredAt = order.DeliveredAt,
+        CancelledAt = order.CancelledAt,
+        RefundedAt = order.RefundedAt,
+        NeedsRefund = NeedsRefund(order),
         Items = order.Items
             .OrderBy(i => i.OrderItemID)
             .Select(i => new OrderItemDto

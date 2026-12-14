@@ -100,6 +100,9 @@ public class TinyVoltContext : DbContext
             entity.Property(e => e.TuwaiqMerchantTxId).HasMaxLength(120).IsUnicode(false);
             entity.Property(e => e.AdsPayload).HasMaxLength(1200);
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
+            entity.Property(e => e.DeliveredAt).HasColumnType("datetime");
+            entity.Property(e => e.CancelledAt).HasColumnType("datetime");
+            entity.Property(e => e.RefundedAt).HasColumnType("datetime");
             entity.HasIndex(e => e.OrderNumber).IsUnique();
             entity.HasIndex(e => e.TampayOrderId)
                 .IsUnique()

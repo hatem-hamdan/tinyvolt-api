@@ -256,6 +256,26 @@ public class OrdersController : ControllerBase
         return Ok(Keyed(order));
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("returns")]
+    [HttpPost("{orderNumber}/cancel")]
+    public async Task<IActionResult> Cancel(string orderNumber, CancelOrderRequest request)
+    {
+        int? userId = TryGetUserId(out var id) ? id : null;
+        var linkOk = !string.IsNullOrWhiteSpace(request.Key) && _links.Verify(orderNumber, request.Key);
+
+        var (order, error) = await _orders.CancelAsync(userId, orderNumber, request.Phone, linkOk);
+
+        if (order is null)
+        {
+            return error == "Order not found."
+                ? NotFound(new { message = error })
+                : BadRequest(new { message = error });
+        }
+
+        return Ok(Keyed(order));
+    }
+
     private OrderDto Keyed(OrderDto order)
     {
         order.AccessKey = _links.Sign(order.OrderNumber);

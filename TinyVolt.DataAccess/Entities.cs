@@ -126,6 +126,13 @@ public class Order
 
     public DateTime CreatedAt { get; set; }
 
+    public DateTime? DeliveredAt { get; set; }
+
+    public DateTime? CancelledAt { get; set; }
+
+    // Set by the admin once a cancelled card payment has been sent back by hand.
+    public DateTime? RefundedAt { get; set; }
+
     public User? User { get; set; }
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();

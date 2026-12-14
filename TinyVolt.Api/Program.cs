@@ -232,6 +232,12 @@ await using (var scope = app.Services.CreateAsyncScope())
             ALTER TABLE dbo.Orders ADD TuwaiqBillId bigint NULL;
         IF COL_LENGTH(N'dbo.Orders', N'AdsPayload') IS NULL
             ALTER TABLE dbo.Orders ADD AdsPayload nvarchar(1200) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'DeliveredAt') IS NULL
+            ALTER TABLE dbo.Orders ADD DeliveredAt datetime NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'CancelledAt') IS NULL
+            ALTER TABLE dbo.Orders ADD CancelledAt datetime NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'RefundedAt') IS NULL
+            ALTER TABLE dbo.Orders ADD RefundedAt datetime NULL;
         """;
     await command.ExecuteNonQueryAsync();
 
@@ -254,7 +260,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     command.CommandText = """
         IF EXISTS (
             SELECT 1 FROM sys.check_constraints
-            WHERE name = N'CK_Orders_Status' AND definition NOT LIKE N'%Pending%'
+            WHERE name = N'CK_Orders_Status' AND definition NOT LIKE N'%Cancelled%'
         )
             ALTER TABLE dbo.Orders DROP CONSTRAINT CK_Orders_Status;
         """;
@@ -268,6 +274,7 @@ await using (var scope = app.Services.CreateAsyncScope())
                 OR Status = 'Preparing'
                 OR Status = 'Shipped'
                 OR Status = 'Delivered'
+                OR Status = 'Cancelled'
             );
         """;
     await command.ExecuteNonQueryAsync();
