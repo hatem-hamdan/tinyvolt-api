@@ -64,6 +64,19 @@ public class UpdateOrderAdminRequest
     // Empty string clears the tracking number.
     [StringLength(50)]
     public string? TrackingNumber { get; set; }
+
+    // true: the admin has sent the money back for a cancelled card order.
+    public bool? RefundDone { get; set; }
+}
+
+public class CancelOrderRequest
+{
+    // A guest proves the order is theirs with the phone or the private link key.
+    [StringLength(30)]
+    public string? Phone { get; set; }
+
+    [StringLength(60)]
+    public string? Key { get; set; }
 }
 
 public class TrackOrderRequest
@@ -149,6 +162,15 @@ public class OrderDto
     public string? TrackingNumber { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    public DateTime? DeliveredAt { get; set; }
+
+    public DateTime? CancelledAt { get; set; }
+
+    public DateTime? RefundedAt { get; set; }
+
+    // Cancelled after a card payment, and the money is not sent back yet.
+    public bool NeedsRefund { get; set; }
 
     public List<OrderItemDto> Items { get; set; } = new();
 

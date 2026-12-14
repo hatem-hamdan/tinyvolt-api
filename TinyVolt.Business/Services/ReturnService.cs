@@ -39,7 +39,15 @@ public class ReturnService
             return (null, "Order not found.");
         }
 
-        if (order.CreatedAt < DateTime.UtcNow.AddDays(-WindowDays))
+        // A defect is reported after the parcel arrives, within 3 days of delivery.
+        if (order.Status != "Delivered")
+        {
+            return (null, "Returns open once the order is delivered.");
+        }
+
+        var deliveredAt = order.DeliveredAt ?? order.CreatedAt;
+
+        if (deliveredAt < DateTime.UtcNow.AddDays(-WindowDays))
         {
             return (null, "This order is outside the 3-day return window.");
         }
