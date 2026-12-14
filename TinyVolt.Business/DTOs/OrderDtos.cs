@@ -227,4 +227,9 @@ public class ReturnAdminDto : ReturnDto
     public string OrderNumber { get; set; } = "";
 
     public string Email { get; set; } = "";
+
+    public string? PaymentMethod { get; set; }
+
+    // True when the money goes back by hand (Tuwaiq Pay, cash); false for PayPal.
+    public bool ManualRefund { get; set; }
 }

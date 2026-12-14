@@ -146,6 +146,8 @@ public class ReturnService
                 ReturnNumber = mapped.ReturnNumber,
                 OrderNumber = r.Order.OrderNumber,
                 Email = r.Order.Email,
+                PaymentMethod = r.Order.PaymentMethod,
+                ManualRefund = string.IsNullOrWhiteSpace(r.Order.PaypalOrderId),
                 Status = mapped.Status,
                 Reason = mapped.Reason,
                 Currency = mapped.Currency,
@@ -190,11 +192,6 @@ public class ReturnService
             return (false, "Not allowed.");
         }
 
-        if (!_paypalSettings.IsConfigured)
-        {
-            return (false, "PayPal is not configured yet.");
-        }
-
         var row = await _db.Returns
             .Include(r => r.Items)
             .Include(r => r.Order).ThenInclude(o => o.Items)
@@ -216,11 +213,6 @@ public class ReturnService
             return (false, "This return can no longer be refunded.");
         }
 
-        if (string.IsNullOrWhiteSpace(row.Order.PaypalOrderId))
-        {
-            return (false, "This order has no PayPal payment to refund.");
-        }
-
         var amount = OrderService.RefundAmount(row.Order, row);
 
         if (amount <= 0)
@@ -228,12 +220,25 @@ public class ReturnService
             return (false, "This return has nothing to refund.");
         }
 
-        var (ok, error) = await _paypal.RefundAsync(row.Order.PaypalOrderId, amount, row.Order.Currency);
+        // PayPal orders are refunded through the PayPal API. Tuwaiq Pay has no refund API
+        // and cash orders have nothing to reverse online, so for those the admin sends the
+        // money back by hand (Tuwaiq app, bank transfer) and this call only records it.
+        var manual = string.IsNullOrWhiteSpace(row.Order.PaypalOrderId);
 
-        if (!ok)
+        if (!manual)
         {
-            _log.LogWarning("PayPal refund failed for return {ReturnNumber}: {Error}", returnNumber, error);
-            return (false, error);
+            if (!_paypalSettings.IsConfigured)
+            {
+                return (false, "PayPal is not configured yet.");
+            }
+
+            var (ok, error) = await _paypal.RefundAsync(row.Order.PaypalOrderId!, amount, row.Order.Currency);
+
+            if (!ok)
+            {
+                _log.LogWarning("PayPal refund failed for return {ReturnNumber}: {Error}", returnNumber, error);
+                return (false, error);
+            }
         }
 
         await using var tx = await _db.Database.BeginTransactionAsync();
@@ -255,7 +260,7 @@ public class ReturnService
         row.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
-        _log.LogInformation("Return {ReturnNumber} refunded {Amount} {Currency}", returnNumber, amount, row.Order.Currency);
+        _log.LogInformation("Return {ReturnNumber} refunded {Amount} {Currency} ({How}) by user {UserId}", returnNumber, amount, row.Order.Currency, manual ? "manual" : "PayPal", userId);
 
         return (true, null);
     }
