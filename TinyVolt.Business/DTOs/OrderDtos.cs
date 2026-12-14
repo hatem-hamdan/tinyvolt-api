@@ -55,6 +55,17 @@ public class CreateOrderRequest
     public string? ScCookie1 { get; set; }
 }
 
+public class UpdateOrderAdminRequest
+{
+    // Leave a field null to keep its current value.
+    [StringLength(20)]
+    public string? Status { get; set; }
+
+    // Empty string clears the tracking number.
+    [StringLength(50)]
+    public string? TrackingNumber { get; set; }
+}
+
 public class TrackOrderRequest
 {
     [Required]
