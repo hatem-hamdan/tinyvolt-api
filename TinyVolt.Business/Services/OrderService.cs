@@ -60,31 +60,6 @@ public class OrderService
         return (saved, null);
     }
 
-    public async Task<(OrderDto? Order, string? Error)> CreatePendingLinkAsync(int userId, CreateOrderRequest request)
-    {
-        var (order, error) = await BuildAsync(userId, request, "Link");
-
-        if (order is null)
-        {
-            return (null, error);
-        }
-
-        order.Status = "Pending";
-        order.PaymentMethod = "Link";
-        order.TampayOrderId = "5C61BCC4-" + Guid.NewGuid().ToString("N")[..12];
-        order.TampayStatus = "pending";
-        var (saved, pendingError) = await PersistAsync(order, takeStock: false);
-
-        if (saved is null)
-        {
-            return (null, pendingError);
-        }
-
-        _log.LogInformation("Pending order {OrderNumber} saved for user {UserId} at {CreatedAt}", order.OrderNumber, userId, order.CreatedAt);
-
-        return (saved, null);
-    }
-
     public async Task<(OrderDto? Order, string? Error)> CreateTuwaiqPendingAsync(int? userId, CreateOrderRequest request)
     {
         var (order, error) = await BuildAsync(userId, request, "TuwaiqPay");
@@ -233,77 +208,6 @@ public class OrderService
         }
 
         return (ToDto(order), null);
-    }
-
-    public async Task<(OrderDto? Order, string? Error)> CompleteLatestPendingLinkAsync(int userId)
-    {
-        var order = await _db.Orders
-            .Include(o => o.Items)
-            .Where(o => o.UserID == userId && o.Status == "Pending" && o.PaymentMethod == "Link")
-            .OrderByDescending(o => o.CreatedAt)
-            .FirstOrDefaultAsync();
-
-        if (order is null)
-        {
-            return (null, "No waiting order was found.");
-        }
-
-        await using var tx = await _db.Database.BeginTransactionAsync();
-        var stockError = await DeductStockAsync(order);
-
-        if (stockError is not null)
-        {
-            return (null, stockError);
-        }
-
-        order.Status = "Placed";
-        order.TampayStatus = "paid";
-        var completeError = await SaveOrderAsync();
-
-        if (completeError is not null)
-        {
-            return (null, completeError);
-        }
-
-        await tx.CommitAsync();
-        await BumpSoldCountAsync();
-
-        return (ToDto(order), null);
-    }
-
-    public async Task<(OrderDto? Order, string? Error)> SavePaidLinkAsync(int userId, CreateOrderRequest request, string linkPaymentId)
-    {
-        var existing = await _db.Orders
-            .Include(o => o.Items)
-            .FirstOrDefaultAsync(o => o.TampayOrderId == linkPaymentId);
-
-        if (existing is not null)
-        {
-            return existing.UserID == userId
-                ? (ToDto(existing), null)
-                : (null, "This payment is already used.");
-        }
-
-        var (order, error) = await BuildAsync(userId, request, "Link");
-
-        if (order is null)
-        {
-            return (null, error);
-        }
-
-        order.PaymentMethod = "Link";
-        order.TampayOrderId = linkPaymentId;
-        order.TampayStatus = "paid";
-        var (saved, linkError) = await PersistAsync(order, takeStock: true);
-
-        if (saved is null)
-        {
-            return (null, linkError);
-        }
-
-        _log.LogInformation("Order {OrderNumber} saved for user {UserId} via payment link total {Total} {Currency}", order.OrderNumber, userId, order.Total, order.Currency);
-
-        return (saved, null);
     }
 
     public async Task<(OrderDto? Order, string? Error)> CreateCodAsync(int? userId, CreateOrderRequest request)

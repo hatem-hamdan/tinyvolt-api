@@ -74,13 +74,6 @@ public class CapturePayPalRequest : CreateOrderRequest
     public string PaypalOrderId { get; set; } = "";
 }
 
-public class ConfirmLinkPaidRequest : CreateOrderRequest
-{
-    [Required]
-    [StringLength(80, MinimumLength = 4)]
-    public string LinkPaymentId { get; set; } = "";
-}
-
 public class ConfirmTuwaiqRequest
 {
     [Required]
