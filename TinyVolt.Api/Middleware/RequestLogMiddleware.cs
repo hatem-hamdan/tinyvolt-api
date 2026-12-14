@@ -34,16 +34,6 @@ public class RequestLogMiddleware
             watch.Stop();
             var line = http.Request.Method + " " + http.Request.Path + " " + http.Response.StatusCode + " " + watch.ElapsedMilliseconds + "ms ip=" + ClientIp.Of(http);
             _log.LogInformation("API {Line}", line);
-
-            // TEMP: find which headers carry the real client IP. Removed in the next commit.
-            if (http.Request.Headers.ContainsKey("X-Ip-Probe"))
-            {
-                string H(string name) => http.Request.Headers[name].ToString();
-                _log.LogInformation(
-                    "IPPROBE xff=[{Xff}] orig=[{Orig}] remote=[{Remote}] real=[{Real}] vercel=[{Vercel}] true=[{True}] cf=[{Cf}]",
-                    H("X-Forwarded-For"), H("X-Original-For"), http.Connection.RemoteIpAddress?.ToString(),
-                    H("X-Real-IP"), H("X-Vercel-Forwarded-For"), H("True-Client-IP"), H("CF-Connecting-IP"));
-            }
             ApiLog.Write(_env, line);
         }
     }

@@ -5,12 +5,41 @@ namespace TinyVolt.Api;
 
 public static class ClientIp
 {
+    // How a request reaches us (checked with a probe on Render, Dec 2026):
+    //   through the site:  phone -> Vercel -> Cloudflare -> Render. Vercel drops any
+    //                      X-Forwarded-For the sender wrote and puts the real IP in
+    //                      X-Vercel-Forwarded-For. CF-Connecting-IP is then Vercel's IP.
+    //   straight to Render: phone -> Cloudflare -> Render. X-Forwarded-For starts with
+    //                      whatever the sender wrote; CF-Connecting-IP is the real IP
+    //                      (Cloudflare sets it, the sender cannot).
+    // So the first X-Forwarded-For entry must never be trusted.
     public static string Of(HttpContext http)
     {
-        var forwarded = http.Request.Headers["X-Forwarded-For"].ToString();
-        var parts = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var headers = http.Request.Headers;
 
-        foreach (var part in parts)
+        // Note: a request sent straight to Render can still write this header itself.
+        // Closing that fully needs a secret shared between Vercel and Render.
+        var viaVercel = FirstPublic(headers["X-Vercel-Forwarded-For"].ToString());
+
+        if (viaVercel is not null)
+        {
+            return viaVercel;
+        }
+
+        var cloudflare = FirstPublic(headers["CF-Connecting-IP"].ToString());
+
+        if (cloudflare is not null)
+        {
+            return cloudflare;
+        }
+
+        var remote = http.Connection.RemoteIpAddress;
+        return remote?.ToString() ?? "unknown";
+    }
+
+    private static string? FirstPublic(string value)
+    {
+        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (IPAddress.TryParse(part, out var parsed) && !IsPrivate(parsed))
             {
@@ -18,14 +47,7 @@ public static class ClientIp
             }
         }
 
-        var remote = http.Connection.RemoteIpAddress;
-
-        if (remote is not null && !IsPrivate(remote))
-        {
-            return remote.ToString();
-        }
-
-        return remote?.ToString() ?? "unknown";
+        return null;
     }
 
     private static bool IsPrivate(IPAddress ip)
