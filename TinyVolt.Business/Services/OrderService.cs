@@ -136,9 +136,21 @@ public class OrderService
             return (null, null, "Order not found");
         }
 
-        if (amount is decimal paid && Math.Abs(paid - order.Total) > 0.05m)
+        // Tuwaiq always sends bill.amount; a notice without it is not trusted.
+        if (amount is not decimal paid)
+        {
+            return (null, null, "Amount missing");
+        }
+
+        if (Math.Abs(paid - order.Total) > 0.05m)
         {
             return (null, null, "Amount mismatch");
+        }
+
+        // The bill id in the notice must be the bill we created for this order.
+        if (billId is > 0 && order.TuwaiqBillId is > 0 && billId != order.TuwaiqBillId)
+        {
+            return (null, null, "Bill mismatch");
         }
 
         if (order.Status == "Placed" && string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase))
