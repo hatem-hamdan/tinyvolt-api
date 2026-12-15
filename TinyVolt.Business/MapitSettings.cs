@@ -7,6 +7,10 @@ public class MapitSettings
 
     public string BaseUrl { get; set; } = "https://backend.mapit.sa";
 
+    // The merchant's warehouse in Mapit (Yanbu Al Baher), the shipments leave from it.
+    // Not a secret; can be overridden with Mapit__WarehouseId.
+    public string WarehouseId { get; set; } = "6ae05e59f11db300020029a5";
+
     // The bag every order ships in: 20 x 18 cm, about 4 cm thick, under 0.5 kg
     // (0.5 kg is Mapit's minimum weight).
     public decimal BoxLength { get; set; } = 20;

@@ -235,6 +235,8 @@ await using (var scope = app.Services.CreateAsyncScope())
             ALTER TABLE dbo.Orders ADD TuwaiqBillId bigint NULL;
         IF COL_LENGTH(N'dbo.Orders', N'AdsPayload') IS NULL
             ALTER TABLE dbo.Orders ADD AdsPayload nvarchar(1200) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'District') IS NULL
+            ALTER TABLE dbo.Orders ADD District nvarchar(60) NULL;
         IF COL_LENGTH(N'dbo.Orders', N'DeliveredAt') IS NULL
             ALTER TABLE dbo.Orders ADD DeliveredAt datetime NULL;
         IF COL_LENGTH(N'dbo.Orders', N'CancelledAt') IS NULL
@@ -482,8 +484,8 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapControllers();
 
-// TEMP (Dec 2026): one-time look at Mapit after startup: warehouses, city names and
-// prices from Yanbu, written to the log. Removed once the integration is built.
+// TEMP (Dec 2026): check every city of the store against Mapit's city list and log the
+// ones with no exact match. Removed once the city mapping is settled.
 _ = Task.Run(async () =>
 {
     await Task.Delay(TimeSpan.FromSeconds(5));
@@ -493,54 +495,29 @@ _ = Task.Run(async () =>
 
     if (!mapit.IsConfigured)
     {
-        log.LogWarning("MAPITPROBE no api key");
+        log.LogWarning("MAPITCITY no api key");
         return;
     }
 
-    var (warehouses, whError) = await mapit.GetWarehousesAsync();
-    foreach (var w in warehouses?["docs"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
+    var cities = SaudiAddress.Regions.Values.SelectMany(list => list).Distinct().ToList();
+    var missing = new List<string>();
+
+    foreach (var city in cities)
     {
-        log.LogInformation("MAPITPROBE warehouse id={Id} name={Name} city={City}",
-            w?["id"]?.ToString(), w?["name"]?.ToString(), w?["address"]?["city"]?.ToString() ?? w?["city"]?.ToString());
-    }
-    if (whError is not null) log.LogWarning("MAPITPROBE warehouse error {Error}", whError);
+        var (nameEn, _) = await mapit.FindCityAsync(city);
 
-    async Task<string?> CityAsync(string search)
-    {
-        var (found, error) = await mapit.SearchCitiesAsync(search);
-        var docs = found?["docs"]?.AsArray();
-        var names = string.Join(" | ", (docs ?? new System.Text.Json.Nodes.JsonArray()).Select(c => $"{c?["name_en"]}/{c?["name_ar"]}"));
-        log.LogInformation("MAPITPROBE city search={Search} -> {Names} {Error}", search, names, error);
-        return docs?.FirstOrDefault()?["name_en"]?.ToString();
-    }
-
-    await CityAsync("ينبع");
-    var origin = await CityAsync("Yanbu");
-    var targets = new[] { "Riyadh", "Jeddah", "Dammam", "Abha", "Tabuk" };
-
-    foreach (var target in targets)
-    {
-        var destination = await CityAsync(target);
-
-        if (origin is null || destination is null)
+        if (nameEn is null)
         {
-            continue;
+            var (found, _) = await mapit.SearchCitiesAsync(city.Length > 3 ? city[..4] : city);
+            var near = string.Join(" | ", (found?["docs"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
+                .Take(6).Select(c => $"{c?["name_en"]}/{c?["name_ar"]}"));
+            missing.Add(city);
+            log.LogInformation("MAPITCITY miss {City} -> near: {Near}", city, near);
         }
-
-        var (prices, priceError) = await mapit.PricesAsync(origin, destination);
-        foreach (var c in prices?["deliveryCompany"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
-        {
-            log.LogInformation(
-                "MAPITPROBE price {From}->{To} | {Company} | {Option} | {Service} | price={Price} cod={Cod} return={Return} time={Time} tracking={Tracking} pickup={Pickup}",
-                origin, destination, c?["deliveryCompanyName"]?.ToString(), c?["deliveryOptionName"]?.ToString(),
-                c?["serviceType"]?.ToString(), c?["price"]?.ToString(), c?["codCharge"]?.ToString(),
-                c?["returnFee"]?.ToString(), c?["avgDeliveryTime"]?.ToString(), c?["trackingType"]?.ToString(),
-                c?["pickupDropoff"]?.ToString());
-        }
-        if (priceError is not null) log.LogWarning("MAPITPROBE price {To} error {Error}", destination, priceError);
     }
 
-    log.LogInformation("MAPITPROBE done");
+    log.LogInformation("MAPITCITY done: {Matched}/{Total} matched, missing: {Missing}",
+        cities.Count - missing.Count, cities.Count, string.Join("، ", missing));
 });
 
 app.Run();

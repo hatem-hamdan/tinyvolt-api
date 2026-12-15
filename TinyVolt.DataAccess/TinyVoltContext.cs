@@ -83,6 +83,7 @@ public class TinyVoltContext : DbContext
             entity.Property(e => e.FullName).HasMaxLength(100);
             entity.Property(e => e.Email).HasMaxLength(255).IsUnicode(false);
             entity.Property(e => e.AddressLine).HasMaxLength(255);
+            entity.Property(e => e.District).HasMaxLength(60);
             entity.Property(e => e.City).HasMaxLength(100);
             entity.Property(e => e.PostalCode).HasMaxLength(20).IsUnicode(false);
             entity.Property(e => e.Country).HasMaxLength(100);

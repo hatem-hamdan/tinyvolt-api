@@ -31,6 +31,10 @@ public class CreateOrderRequest
     [StringLength(100)]
     public string? Region { get; set; }
 
+    // Saudi district, sent apart from the street (Mapit needs them apart, 40 chars each).
+    [StringLength(60)]
+    public string? District { get; set; }
+
     [Required]
     [RegularExpression("USD|GBP|SAR")]
     public string Currency { get; set; } = "";
@@ -138,6 +142,8 @@ public class OrderDto
     public string Email { get; set; } = "";
 
     public string AddressLine { get; set; } = "";
+
+    public string? District { get; set; }
 
     public string City { get; set; } = "";
 
