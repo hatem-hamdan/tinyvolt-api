@@ -25,6 +25,23 @@ public class AdminOrdersController : ControllerBase
         _links = links;
     }
 
+    // Free test of the shipping steps on Mapit; nothing is charged or saved on the order.
+    [HttpPost("{orderNumber}/ship-test")]
+    public async Task<IActionResult> ShipTest(string orderNumber)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        if (!await _shipments.IsAdminAsync(userId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Not allowed." });
+        }
+
+        return Ok(await _shipments.DryRunAsync(orderNumber));
+    }
+
     // What to paste in Mapit (Account > Settings > Webhook): the URL and the API key.
     // Shown only to the admin; the key is made from the server's own secret.
     [HttpGet("mapit-webhook")]

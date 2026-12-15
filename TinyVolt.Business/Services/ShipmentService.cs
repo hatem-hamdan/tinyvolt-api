@@ -121,6 +121,108 @@ public class ShipmentService
         return (OrderService.ToDto(order), null);
     }
 
+    // A free rehearsal of ShipAsync for the admin: sends the order to Mapit under a test
+    // number, reads the carriers and the one we would pick, then cancels the Mapit order.
+    // No shipment is created, so the wallet is not charged, and the store order is untouched.
+    public async Task<object> DryRunAsync(string orderNumber)
+    {
+        var steps = new List<object>();
+        void Step(bool ok, string text) => steps.Add(new { ok, text });
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.OrderNumber == orderNumber);
+
+        if (order is null)
+        {
+            Step(false, "الطلب غير موجود.");
+            return new { ok = false, steps };
+        }
+
+        if (!_mapit.IsConfigured)
+        {
+            Step(false, "مفتاح مابت غير موجود في السيرفر.");
+            return new { ok = false, steps };
+        }
+
+        var amountToCollect = order.PaymentMethod == "COD" ? order.Total : 0m;
+        var (body, buildError) = await BuildMapitOrderAsync(order, amountToCollect);
+
+        if (body is null)
+        {
+            Step(false, buildError!);
+            return new { ok = false, steps };
+        }
+
+        var address = body["user"]?["address"];
+        Step(true, $"المدينة عند مابت: {address?["city"]} · الحي: {address?["area"]} · الشارع: {address?["street"]}");
+        Step(true, $"الجوال: +966 {body["user"]?["phone"]} · المبلغ اللي يتحصّل: {amountToCollect} ريال");
+
+        // A test number, so the real order can still be sent later under its own number.
+        body["merchantOrderNumber"] = $"{order.OrderNumber}-TEST-{DateTime.UtcNow:HHmmss}";
+
+        var (mapitOrderId, createError) = await _mapit.CreateOrderAsync(body);
+
+        if (mapitOrderId is null)
+        {
+            Step(false, "مابت رفض الطلب: " + createError);
+            return new { ok = false, steps };
+        }
+
+        Step(true, "مابت قبل الطلب.");
+
+        object? chosen = null;
+        var names = new List<string>();
+        var ok = false;
+
+        try
+        {
+            var (options, optionsError) = await _mapit.DeliveryOptionsAsync(mapitOrderId);
+
+            if (options is null || options.Count == 0)
+            {
+                Step(false, "ما فيه شركات شحن متاحة. " + optionsError);
+            }
+            else
+            {
+                foreach (var o in options)
+                {
+                    names.Add($"{o?["deliveryOptionName"] ?? o?["deliveryCompanyName"]} ({o?["serviceType"]})");
+                }
+
+                Step(true, $"شركات الشحن المتاحة: {options.Count}");
+
+                var option = _mapit.PickOption(options, amountToCollect);
+
+                if (option is null)
+                {
+                    Step(false, "ما فيه شركة توصيل للباب تقدر تحصّل هذا المبلغ.");
+                }
+                else
+                {
+                    chosen = option.DeepClone();
+                    var company = option["deliveryCompanyName"]?.ToString();
+                    var preferred = string.Equals(company, _settings.PreferredCompany, StringComparison.OrdinalIgnoreCase);
+                    Step(preferred, preferred
+                        ? $"اختار {option["deliveryOptionName"] ?? company} ✔"
+                        : $"J&T غير متاحة لهذا الطلب، فاختار بدالها: {option["deliveryOptionName"] ?? company}");
+                    ok = true;
+                }
+            }
+        }
+        finally
+        {
+            var cancelError = await _mapit.CancelOrderAsync(mapitOrderId);
+            Step(cancelError is null, cancelError is null
+                ? "انلغى طلب التجربة من مابت. ما انخصم شي."
+                : "ما انلغى طلب التجربة من مابت، ألغه يدوي من لوحة مابت: " + cancelError);
+        }
+
+        _log.LogInformation("Mapit dry run for {OrderNumber}: {Ok}", order.OrderNumber, ok);
+        return new { ok, steps, options = names, chosen };
+    }
+
     // A track_status notice from Mapit (POST /api/webhooks/mapit). Mapit does not send a
     // notice again if this fails, so every step here is forgiving and nothing throws.
     public async Task ApplyWebhookAsync(JsonNode payload)
