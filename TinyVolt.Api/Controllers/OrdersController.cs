@@ -181,6 +181,28 @@ public class OrdersController : ControllerBase
             // Order is already saved; ads tracking must not block checkout.
         }
 
+        // Book the carrier in the background, so the customer does not wait for Mapit.
+        // A failure is saved on the order and shows in the admin board with a retry button.
+        if (_shipments.AutoShipCod)
+        {
+            var orderNumber = order.OrderNumber;
+            var scopes = HttpContext.RequestServices.GetRequiredService<IServiceScopeFactory>();
+            var log = HttpContext.RequestServices.GetRequiredService<ILogger<OrdersController>>();
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = scopes.CreateScope();
+                    await scope.ServiceProvider.GetRequiredService<ShipmentService>().ShipAsync(orderNumber);
+                }
+                catch (Exception ex)
+                {
+                    log.LogWarning(ex, "Auto shipment failed for COD {OrderNumber}", orderNumber);
+                }
+            });
+        }
+
         return CreatedAtAction(nameof(GetByNumber), new { orderNumber = order.OrderNumber }, Keyed(order));
     }
 

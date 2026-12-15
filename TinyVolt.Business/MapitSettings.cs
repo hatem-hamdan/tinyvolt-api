@@ -14,9 +14,12 @@ public class MapitSettings
     // The carrier picked when Mapit offers it (deliveryCompanyName). Mapit__PreferredCompany.
     public string PreferredCompany { get; set; } = "jtexpress";
 
-    // Paid (Tuwaiq) orders get their shipment right after payment. COD orders wait for
-    // the admin's "create shipment" button, so fake orders cost nothing.
+    // Paid (Tuwaiq) orders get their shipment right after payment.
     public bool AutoShipPaid { get; set; } = true;
+
+    // COD orders get their shipment as soon as they are placed (the owner's choice).
+    // Mapit__AutoShipCod=false turns it back to the admin's "create shipment" button.
+    public bool AutoShipCod { get; set; } = true;
 
     // The bag every order ships in: 20 x 18 cm, about 4 cm thick, under 0.5 kg
     // (0.5 kg is Mapit's minimum weight).

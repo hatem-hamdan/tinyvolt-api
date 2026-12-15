@@ -29,6 +29,8 @@ public class ShipmentService
 
     public bool AutoShipPaid => _settings.AutoShipPaid && _mapit.IsConfigured;
 
+    public bool AutoShipCod => _settings.AutoShipCod && _mapit.IsConfigured;
+
     public Task<bool> IsAdminAsync(int userId) =>
         _db.Users.AnyAsync(u => u.UserID == userId && u.Role == "Admin");
 
