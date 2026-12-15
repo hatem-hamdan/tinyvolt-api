@@ -17,9 +17,9 @@ public class MapitSettings
     // Paid (Tuwaiq) orders get their shipment right after payment.
     public bool AutoShipPaid { get; set; } = true;
 
-    // COD orders get their shipment as soon as they are placed (the owner's choice).
-    // Mapit__AutoShipCod=false turns it back to the admin's "create shipment" button.
-    public bool AutoShipCod { get; set; } = true;
+    // COD orders wait for the admin's "create shipment" button (the owner's choice), so a
+    // fake order costs nothing. Mapit__AutoShipCod=true ships them as soon as they are placed.
+    public bool AutoShipCod { get; set; } = false;
 
     // The bag every order ships in: 20 x 18 cm, about 4 cm thick, under 0.5 kg
     // (0.5 kg is Mapit's minimum weight).
