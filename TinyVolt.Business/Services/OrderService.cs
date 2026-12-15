@@ -10,6 +10,13 @@ public class OrderService
 {
     public const decimal CodShippingSar = 8m;
 
+    // Off the item total when a Saudi order has two pieces or more. Same value in catalog.js ARABIC_BUNDLE_OFF.
+    public const decimal BundleOffSar = 19m;
+
+    // Tuwaiq's fee, passed to the customer. Kept in ShippingAmount (the extra charge
+    // for the chosen payment method); the store labels it "رسوم خدمة" for TuwaiqPay.
+    public const decimal TuwaiqFeeSar = 1.45m;
+
     private readonly TinyVoltContext _db;
     private readonly ILogger<OrderService> _log;
 
@@ -475,7 +482,7 @@ public class OrderService
         var units = order.Items.Sum(i => i.Quantity);
         if (country == "Saudi Arabia" && units >= 2)
         {
-            itemTotal = Math.Max(0, itemTotal - 25m);
+            itemTotal = Math.Max(0, itemTotal - BundleOffSar);
         }
 
         order.ShippingAmount = ShippingFor(country, units, request.Currency, paymentMethod);
@@ -488,7 +495,12 @@ public class OrderService
     {
         if (country == "Saudi Arabia")
         {
-            return paymentMethod == "COD" ? CodShippingSar : 0m;
+            return paymentMethod switch
+            {
+                "COD" => CodShippingSar,
+                "TuwaiqPay" => TuwaiqFeeSar,
+                _ => 0m
+            };
         }
 
         return units >= 2 ? 0m : currency == "GBP" ? 5.50m : 7m;
