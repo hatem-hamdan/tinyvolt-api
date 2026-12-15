@@ -36,9 +36,18 @@ public class MapitService
     // Our store saves the city in Arabic ("ينبع البحر"); Mapit wants its own English
     // name_en ("Yanbu Al Baher"), exactly. Search by the Arabic name and keep only an
     // exact match, so a wrong city is never sent.
+    // Store names that Mapit writes differently (checked against Mapit's list, Dec 2026).
+    private static readonly Dictionary<string, string> CityAliases = new()
+    {
+        ["محايل عسير"] = "محايل",
+        ["العويقيلة"] = "العويقيلية",
+        ["الشنان"] = "الشنانه",
+    };
+
     public async Task<(string? NameEn, string? Error)> FindCityAsync(string arabicName)
     {
-        var key = NormalizeArabic(arabicName);
+        var wanted = CityAliases.TryGetValue(arabicName.Trim(), out var alias) ? alias : arabicName.Trim();
+        var key = NormalizeArabic(wanted);
 
         if (key.Length < 3)
         {
@@ -50,37 +59,49 @@ public class MapitService
             return (cached, null);
         }
 
-        var (body, error) = await SearchCitiesAsync(arabicName.Trim());
+        // Mapit's search is a plain "contains", so a spelling difference hides the city:
+        // try the name as written, then normalized, then a short start of it.
+        var searches = new[] { wanted, key, StripAl(key).Length >= 3 ? StripAl(key)[..Math.Min(4, StripAl(key).Length)] : key }
+            .Distinct()
+            .ToList();
+        string? lastError = null;
 
-        if (body is null)
+        foreach (var search in searches)
         {
-            return (null, error);
-        }
+            var (body, error) = await SearchCitiesAsync(search);
+            lastError = error ?? lastError;
 
-        foreach (var city in body["docs"]?.AsArray() ?? new JsonArray())
-        {
-            var nameAr = city?["name_ar"]?.ToString() ?? "";
-            var nameEn = city?["name_en"]?.ToString();
-
-            if (!string.IsNullOrWhiteSpace(nameEn) && NormalizeArabic(nameAr) == key)
+            foreach (var city in body?["docs"]?.AsArray() ?? new JsonArray())
             {
-                CityCache[key] = nameEn;
-                return (nameEn, null);
+                var nameAr = NormalizeArabic(city?["name_ar"]?.ToString());
+                var nameEn = city?["name_en"]?.ToString();
+
+                if (!string.IsNullOrWhiteSpace(nameEn) && (nameAr == key || StripAl(nameAr) == StripAl(key)))
+                {
+                    CityCache[key] = nameEn;
+                    return (nameEn, null);
+                }
             }
         }
 
-        return (null, $"City \"{arabicName}\" was not found in Mapit's city list.");
+        return (null, lastError ?? $"City \"{arabicName}\" was not found in Mapit's city list.");
     }
 
-    // Same letters written differently count as the same: أ إ آ -> ا, ة -> ه, ى -> ي.
+    // Same letters written differently count as the same: أ إ آ -> ا, ة -> ه, ى -> ي,
+    // and a hamza on its own (عيون الجواء / عيون الجوا) is dropped.
     public static string NormalizeArabic(string? text)
     {
         var value = (text ?? "").Trim()
             .Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا')
-            .Replace('ة', 'ه').Replace('ى', 'ي');
+            .Replace('ة', 'ه').Replace('ى', 'ي')
+            .Replace("ء", "");
 
         return string.Join(' ', value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
+
+    // "اليدمة" and "يدمة" are the same place.
+    private static string StripAl(string value) =>
+        value.StartsWith("ال", StringComparison.Ordinal) && value.Length > 4 ? value[2..] : value;
 
     public Task<(JsonNode? Body, string? Error)> PricesAsync(string origin, string destination)
     {
