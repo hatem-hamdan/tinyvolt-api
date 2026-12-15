@@ -8,7 +8,7 @@ namespace TinyVolt.Business.Services;
 
 public class OrderService
 {
-    public const decimal CodShippingSar = 8m;
+    public const decimal CodShippingSar = 17m;
 
     // Off the item total when a Saudi order has two pieces or more. Same value in catalog.js ARABIC_BUNDLE_OFF.
     public const decimal BundleOffSar = 19m;
