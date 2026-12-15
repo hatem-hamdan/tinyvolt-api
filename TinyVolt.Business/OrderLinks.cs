@@ -23,6 +23,26 @@ public class OrderLinks
         return Convert.ToBase64String(mac, 0, 16).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
+    // The secret Mapit sends in x-api-key with every webhook. Made from the same server
+    // key, so nothing new is stored; the admin copies it from the board into Mapit.
+    public string MapitWebhookKey()
+    {
+        var mac = HMACSHA256.HashData(_secret, Encoding.UTF8.GetBytes("mapit-webhook"));
+        return Convert.ToBase64String(mac, 0, 24).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    public bool VerifyMapitWebhook(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(MapitWebhookKey()),
+            Encoding.ASCII.GetBytes(key.Trim()));
+    }
+
     public bool Verify(string orderNumber, string? key)
     {
         if (string.IsNullOrWhiteSpace(orderNumber) || string.IsNullOrWhiteSpace(key))

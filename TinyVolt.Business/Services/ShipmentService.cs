@@ -119,6 +119,97 @@ public class ShipmentService
         return (OrderService.ToDto(order), null);
     }
 
+    // A track_status notice from Mapit (POST /api/webhooks/mapit). Mapit does not send a
+    // notice again if this fails, so every step here is forgiving and nothing throws.
+    public async Task ApplyWebhookAsync(JsonNode payload)
+    {
+        if (payload["event"]?.ToString() != "track_status")
+        {
+            return; // track_transactions (wallet) is not used by the store
+        }
+
+        var mapitOrderId = payload["orderId"]?.ToString();
+        var status = payload["status"]?.ToString();
+
+        if (string.IsNullOrWhiteSpace(mapitOrderId) || string.IsNullOrWhiteSpace(status))
+        {
+            return;
+        }
+
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.MapitOrderId == mapitOrderId);
+
+        if (order is null)
+        {
+            _log.LogInformation("Mapit notice for an unknown order {MapitOrderId} ({Status})", mapitOrderId, status);
+            return;
+        }
+
+        // A return shipment (made by hand on Mapit) does not change the sale's own shipment.
+        if (payload["reverseShipment"]?.GetValue<bool>() == true)
+        {
+            _log.LogInformation("Mapit return shipment {Status} for {OrderNumber}", status, order.OrderNumber);
+            return;
+        }
+
+        static string? Text(JsonNode? node)
+        {
+            var value = node?.ToString();
+            return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+
+        order.ShipmentStatus = Trim(status, 30);
+        order.MapitShipmentId = Text(payload["shipmentId"]) ?? order.MapitShipmentId;
+        order.TrackingNumber = Text(payload["trackingNumber"]) is string tracking ? Trim(tracking, 50) : order.TrackingNumber;
+        order.TrackingUrl = Text(payload["trackingUrl"]) is string url ? Trim(url, 400) : order.TrackingUrl;
+        order.AwbUrl = Text(payload["AWB"]) is string awb ? Trim(awb, 400) : order.AwbUrl;
+        order.ShipmentCompany = Text(payload["deliveryOptionName"]) is string company ? Trim(company, 80) : order.ShipmentCompany;
+
+        // The store status follows the shipment. A cancelled store order stays cancelled.
+        if (order.Status != "Cancelled")
+        {
+            switch (status)
+            {
+                case "AWAITING_PICKUP":
+                    order.ShipmentError = null;
+                    if (order.Status == "Placed") order.Status = "Preparing";
+                    break;
+
+                case "CURRENTLY_SHIPPING":
+                case "AWAITING_COLLECT":
+                    if (order.Status is "Placed" or "Preparing") order.Status = "Shipped";
+                    break;
+
+                case "DELIVERED":
+                    if (order.Status != "Delivered")
+                    {
+                        order.Status = "Delivered";
+                        order.DeliveredAt = DateTime.UtcNow;
+                    }
+                    break;
+
+                case "FAILED":
+                    order.ShipmentError = "شركة الشحن رفضت الشحنة. جرّب \"حاول مرة ثانية\".";
+                    break;
+
+                case "DELIVERY_FAILED":
+                    order.ShipmentError = "المندوب ما قدر يسلّم الطلب. ممكن يحاول مرة ثانية.";
+                    break;
+
+                case "AWAITING_RETURN":
+                case "RETURNED":
+                    order.ShipmentError = "الشحنة راجعة لك، العميل ما استلم.";
+                    break;
+
+                case "LOST_OR_DAMAGED":
+                    order.ShipmentError = "الشحنة ضاعت أو تضررت. كلّم دعم مابت.";
+                    break;
+            }
+        }
+
+        await _db.SaveChangesAsync();
+        _log.LogInformation("Mapit {Status} for {OrderNumber}", status, order.OrderNumber);
+    }
+
     // When a store order is cancelled before it ships: cancel on Mapit too, so the
     // carrier does not come and the fee is returned. Never blocks the cancel itself.
     public async Task CancelForOrderAsync(string orderNumber)

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TinyVolt.Business;
 using TinyVolt.Business.DTOs;
 using TinyVolt.Business.Services;
 
@@ -15,11 +16,35 @@ public class AdminOrdersController : ControllerBase
 {
     private readonly OrderService _orders;
     private readonly ShipmentService _shipments;
+    private readonly OrderLinks _links;
 
-    public AdminOrdersController(OrderService orders, ShipmentService shipments)
+    public AdminOrdersController(OrderService orders, ShipmentService shipments, OrderLinks links)
     {
         _orders = orders;
         _shipments = shipments;
+        _links = links;
+    }
+
+    // What to paste in Mapit (Account > Settings > Webhook): the URL and the API key.
+    // Shown only to the admin; the key is made from the server's own secret.
+    [HttpGet("mapit-webhook")]
+    public async Task<IActionResult> MapitWebhook()
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        if (!await _shipments.IsAdminAsync(userId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Not allowed." });
+        }
+
+        return Ok(new
+        {
+            url = "https://tinyvolt-api.onrender.com/api/webhooks/mapit",
+            key = _links.MapitWebhookKey()
+        });
     }
 
     [HttpGet]
