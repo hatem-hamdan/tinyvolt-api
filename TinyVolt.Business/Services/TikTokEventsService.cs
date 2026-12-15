@@ -207,7 +207,7 @@ public class TikTokEventsService
     {
         if (!string.IsNullOrWhiteSpace(url)
             && Uri.TryCreate(url, UriKind.Absolute, out var parsed)
-            && (parsed.Host.Equals("tinyvolt-web-eight.vercel.app", StringComparison.OrdinalIgnoreCase)
+            && (parsed.Host.Equals("nexuvosaudi.shop", StringComparison.OrdinalIgnoreCase)
                 || parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
         {
             return parsed.GetLeftPart(UriPartial.Path);

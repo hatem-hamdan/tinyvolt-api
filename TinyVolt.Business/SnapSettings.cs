@@ -6,7 +6,7 @@ public class SnapSettings
 
     public string AccessToken { get; set; } = "";
 
-    public string SiteUrl { get; set; } = "https://tinyvolt-web-eight.vercel.app";
+    public string SiteUrl { get; set; } = "https://nexuvosaudi.shop";
 
     public bool IsConfigured => PixelId.Length > 0 && AccessToken.Length > 0;
 }
