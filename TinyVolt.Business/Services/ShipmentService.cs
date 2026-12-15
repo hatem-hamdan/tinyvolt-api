@@ -207,7 +207,7 @@ public class ShipmentService
                     Step(true, $"السعر اللي ينخصم من محفظة مابت: {option["price"]} ريال (منه رسوم الدفع عند الاستلام {option["codCharge"] ?? 0})");
                     Step(preferred, preferred
                         ? $"اختار {option["deliveryOptionName"] ?? company} ✔"
-                        : $"J&T غير متاحة لهذا الطلب، فاختار بدالها: {option["deliveryOptionName"] ?? company}");
+                        : $"أرامكس غير متاحة لهذا الطلب، فاختار بدالها: {option["deliveryOptionName"] ?? company}");
                     ok = true;
                 }
             }

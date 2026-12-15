@@ -11,8 +11,8 @@ public class MapitSettings
     // Not a secret; can be overridden with Mapit__WarehouseId.
     public string WarehouseId { get; set; } = "6ae05e59f11db300020029a5";
 
-    // The carrier picked when Mapit offers it (deliveryCompanyName). Mapit__PreferredCompany.
-    public string PreferredCompany { get; set; } = "jtexpress";
+    // The carrier picked when Mapit offers it (deliveryCompanyName): Aramex, the owner's choice (cheaper than J&T, picks up from the store, known to COD customers). Mapit__PreferredCompany.
+    public string PreferredCompany { get; set; } = "aramex";
 
     // Paid (Tuwaiq) orders get their shipment right after payment.
     public bool AutoShipPaid { get; set; } = true;
