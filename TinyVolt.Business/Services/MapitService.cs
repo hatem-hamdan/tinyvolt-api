@@ -132,7 +132,7 @@ public class MapitService
     // The carriers that can take this order, cheapest first.
     public async Task<(JsonArray? Options, string? Error)> DeliveryOptionsAsync(string mapitOrderId)
     {
-        var (body, error) = await SendAsync(HttpMethod.Get, $"/api/v1/rest/order/{Uri.EscapeDataString(mapitOrderId)}/delivery-options", null);
+        var (body, error) = await SendAsync(HttpMethod.Get, $"/api/v1/rest/order/{Uri.EscapeDataString(mapitOrderId)}/delivery-options?serviceType=express", null);
         return (body?["deliveryCompany"] as JsonArray, error);
     }
 
@@ -163,7 +163,9 @@ public class MapitService
     }
 
     // The carrier to use: the preferred one (J&T by default) when it is offered,
-    // otherwise the cheapest door delivery (serviceType "express") that can collect the amount.
+    // otherwise the cheapest one that can collect the amount. The list is already door
+    // delivery only (asked with ?serviceType=express): the serviceType in the answer is a
+    // display name in the request's language (Arabic here), so it is not compared.
     public JsonNode? PickOption(JsonArray options, decimal amountToCollect)
     {
         bool CanCollect(JsonNode? o) =>
@@ -171,9 +173,7 @@ public class MapitService
             || o?["maxCODValue"] is null
             || (decimal.TryParse(o["maxCODValue"]!.ToString(), out var max) && max >= amountToCollect);
 
-        var express = options
-            .Where(o => string.Equals(o?["serviceType"]?.ToString(), "express", StringComparison.OrdinalIgnoreCase) && CanCollect(o))
-            .ToList();
+        var express = options.Where(CanCollect).ToList();
 
         return express.FirstOrDefault(o => string.Equals(o?["deliveryCompanyName"]?.ToString(), _settings.PreferredCompany, StringComparison.OrdinalIgnoreCase))
             ?? express.FirstOrDefault();

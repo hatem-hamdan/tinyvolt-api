@@ -188,7 +188,7 @@ public class ShipmentService
             {
                 foreach (var o in options)
                 {
-                    names.Add($"{o?["deliveryOptionName"] ?? o?["deliveryCompanyName"]} ({o?["serviceType"]})");
+                    names.Add($"{o?["deliveryOptionName"] ?? o?["deliveryCompanyName"]} · {o?["price"]} ريال");
                 }
 
                 Step(true, $"شركات الشحن المتاحة: {options.Count}");
@@ -204,6 +204,7 @@ public class ShipmentService
                     chosen = option.DeepClone();
                     var company = option["deliveryCompanyName"]?.ToString();
                     var preferred = string.Equals(company, _settings.PreferredCompany, StringComparison.OrdinalIgnoreCase);
+                    Step(true, $"السعر اللي ينخصم من محفظة مابت: {option["price"]} ريال (منه رسوم الدفع عند الاستلام {option["codCharge"] ?? 0})");
                     Step(preferred, preferred
                         ? $"اختار {option["deliveryOptionName"] ?? company} ✔"
                         : $"J&T غير متاحة لهذا الطلب، فاختار بدالها: {option["deliveryOptionName"] ?? company}");
