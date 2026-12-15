@@ -31,6 +31,7 @@ var tuwaiqSettings = builder.Configuration.GetSection("TuwaiqPay").Get<TuwaiqPay
 var emailSettings = builder.Configuration.GetSection("Email").Get<EmailSettings>() ?? new EmailSettings();
 var tiktokSettings = builder.Configuration.GetSection("TikTok").Get<TikTokSettings>() ?? new TikTokSettings();
 var snapSettings = builder.Configuration.GetSection("Snap").Get<SnapSettings>() ?? new SnapSettings();
+var mapitSettings = builder.Configuration.GetSection("Mapit").Get<MapitSettings>() ?? new MapitSettings();
 
 builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddSingleton(googleSettings);
@@ -39,6 +40,7 @@ builder.Services.AddSingleton(tuwaiqSettings);
 builder.Services.AddSingleton(emailSettings);
 builder.Services.AddSingleton(tiktokSettings);
 builder.Services.AddSingleton(snapSettings);
+builder.Services.AddSingleton(mapitSettings);
 builder.Services.AddSingleton<JwtTokenGenerator>();
 builder.Services.AddSingleton<OrderLinks>();
 builder.Services.AddHttpClient();
@@ -48,6 +50,7 @@ builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<PayPalService>();
 builder.Services.AddScoped<TuwaiqPayService>();
+builder.Services.AddScoped<MapitService>();
 builder.Services.AddScoped<ReturnService>();
 builder.Services.AddScoped<ActivityService>();
 builder.Services.AddScoped<TikTokEventsService>();
@@ -478,5 +481,66 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapControllers();
+
+// TEMP (Dec 2026): one-time look at Mapit after startup: warehouses, city names and
+// prices from Yanbu, written to the log. Removed once the integration is built.
+_ = Task.Run(async () =>
+{
+    await Task.Delay(TimeSpan.FromSeconds(5));
+    using var scope = app.Services.CreateScope();
+    var mapit = scope.ServiceProvider.GetRequiredService<MapitService>();
+    var log = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("MapitProbe");
+
+    if (!mapit.IsConfigured)
+    {
+        log.LogWarning("MAPITPROBE no api key");
+        return;
+    }
+
+    var (warehouses, whError) = await mapit.GetWarehousesAsync();
+    foreach (var w in warehouses?["docs"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
+    {
+        log.LogInformation("MAPITPROBE warehouse id={Id} name={Name} city={City}",
+            w?["id"]?.ToString(), w?["name"]?.ToString(), w?["address"]?["city"]?.ToString() ?? w?["city"]?.ToString());
+    }
+    if (whError is not null) log.LogWarning("MAPITPROBE warehouse error {Error}", whError);
+
+    async Task<string?> CityAsync(string search)
+    {
+        var (found, error) = await mapit.SearchCitiesAsync(search);
+        var docs = found?["docs"]?.AsArray();
+        var names = string.Join(" | ", (docs ?? new System.Text.Json.Nodes.JsonArray()).Select(c => $"{c?["name_en"]}/{c?["name_ar"]}"));
+        log.LogInformation("MAPITPROBE city search={Search} -> {Names} {Error}", search, names, error);
+        return docs?.FirstOrDefault()?["name_en"]?.ToString();
+    }
+
+    await CityAsync("ينبع");
+    var origin = await CityAsync("Yanbu");
+    var targets = new[] { "Riyadh", "Jeddah", "Dammam", "Abha", "Tabuk" };
+
+    foreach (var target in targets)
+    {
+        var destination = await CityAsync(target);
+
+        if (origin is null || destination is null)
+        {
+            continue;
+        }
+
+        var (prices, priceError) = await mapit.PricesAsync(origin, destination);
+        foreach (var c in prices?["deliveryCompany"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
+        {
+            log.LogInformation(
+                "MAPITPROBE price {From}->{To} | {Company} | {Option} | {Service} | price={Price} cod={Cod} return={Return} time={Time} tracking={Tracking} pickup={Pickup}",
+                origin, destination, c?["deliveryCompanyName"]?.ToString(), c?["deliveryOptionName"]?.ToString(),
+                c?["serviceType"]?.ToString(), c?["price"]?.ToString(), c?["codCharge"]?.ToString(),
+                c?["returnFee"]?.ToString(), c?["avgDeliveryTime"]?.ToString(), c?["trackingType"]?.ToString(),
+                c?["pickupDropoff"]?.ToString());
+        }
+        if (priceError is not null) log.LogWarning("MAPITPROBE price {To} error {Error}", destination, priceError);
+    }
+
+    log.LogInformation("MAPITPROBE done");
+});
 
 app.Run();
