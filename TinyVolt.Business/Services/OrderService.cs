@@ -827,7 +827,7 @@ public class OrderService
     {
         if (capacity is not null && capacity.Contains("2000", StringComparison.Ordinal))
         {
-            return 100m; // TEMP test price, normal price is 70
+            return 70m;
         }
 
         if (capacity is not null && capacity.Contains("4000", StringComparison.Ordinal))
