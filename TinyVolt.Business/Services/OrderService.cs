@@ -167,12 +167,7 @@ public class OrderService
         }
 
         await using var tx = await _db.Database.BeginTransactionAsync();
-        var stockError = await DeductStockAsync(order);
-
-        if (stockError is not null)
-        {
-            return (null, null, stockError);
-        }
+        await DeductPaidStockAsync(order);
 
         order.Status = "Placed";
         order.PaymentMethod = "TuwaiqPay";
@@ -324,9 +319,47 @@ public class OrderService
         return (ToDto(order), null);
     }
 
-    private Task<string?> DeductStockAsync(Order order)
+    public const string SoldOutError = "This item just sold out.";
+
+    // Takes the pieces from stock inside the caller's transaction.
+    // The WHERE Stock >= qty makes two buyers of the last piece safe: only one UPDATE wins.
+    private async Task<string?> DeductStockAsync(Order order)
     {
-        return Task.FromResult<string?>(null);
+        foreach (var item in order.Items)
+        {
+            var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = Stock - {item.Quantity} WHERE VariantID = {item.VariantID} AND Stock >= {item.Quantity}");
+
+            if (rows == 0)
+            {
+                return SoldOutError;
+            }
+        }
+
+        return null;
+    }
+
+    // A Tuwaiq customer has already paid, so the order must go through even if the
+    // last piece was taken meanwhile: stock stops at 0 and the admin sorts it out.
+    private async Task DeductPaidStockAsync(Order order)
+    {
+        foreach (var item in order.Items)
+        {
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = CASE WHEN Stock >= {item.Quantity} THEN Stock - {item.Quantity} ELSE 0 END WHERE VariantID = {item.VariantID}");
+
+            _log.LogInformation("Stock taken for paid order {OrderNumber}, variant {VariantID}", order.OrderNumber, item.VariantID);
+        }
+    }
+
+    // Puts the pieces back when an order that took stock is cancelled before shipping.
+    private async Task RestoreStockAsync(Order order)
+    {
+        foreach (var item in order.Items)
+        {
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.Variants SET Stock = Stock + {item.Quantity} WHERE VariantID = {item.VariantID}");
+        }
     }
 
     private async Task<string?> SaveOrderAsync()
@@ -465,6 +498,13 @@ public class OrderService
         foreach (var variant in variants)
         {
             var quantity = quantities[variant.VariantID];
+
+            // Early, friendly check (also stops a Tuwaiq payment from starting).
+            // The real guard is the UPDATE in DeductStockAsync.
+            if (variant.Stock < quantity)
+            {
+                return (null, SoldOutError);
+            }
             var unitPrice = request.Currency == "SAR" ? SarUnitPrice(variant.Capacity) : request.Currency == "GBP" ? variant.PriceGBP : variant.PriceUSD;
 
             order.Items.Add(new OrderItem
@@ -686,6 +726,7 @@ public class OrderService
 
         order.Status = "Cancelled";
         order.CancelledAt = DateTime.UtcNow;
+        await RestoreStockAsync(order);
         await _db.SaveChangesAsync();
         _log.LogInformation("Order {OrderNumber} cancelled by customer", order.OrderNumber);
 
@@ -727,7 +768,14 @@ public class OrderService
                 return (null, "Unknown status.");
             }
 
+            var before = order.Status;
             order.Status = request.Status;
+
+            // Not shipped yet, so the piece is still here: back into stock.
+            if (request.Status == "Cancelled" && CancellableStatuses.Contains(before))
+            {
+                await RestoreStockAsync(order);
+            }
 
             if (request.Status == "Delivered")
             {

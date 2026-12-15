@@ -400,6 +400,13 @@ await using (var scope = app.Services.CreateAsyncScope())
             UPDATE dbo.Variants SET Stock = 7;
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'AllStock7b', N'1');
         END
+        -- Dec 2026: 2000 mAh is one piece per color; 4000 mAh is the main stock.
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'Stock2000One')
+        BEGIN
+            UPDATE dbo.Variants SET Stock = 1 WHERE Capacity = N'2000 mAh' AND Color IN (N'Black', N'White');
+            UPDATE dbo.Variants SET Stock = 100 WHERE Capacity = N'4000 mAh';
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'Stock2000One', N'1');
+        END
         """;
     await command.ExecuteNonQueryAsync();
 
