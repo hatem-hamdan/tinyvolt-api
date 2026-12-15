@@ -28,7 +28,7 @@ public class MapitService
         SendAsync(HttpMethod.Get, "/api/v1/rest/warehouse?page=1&limit=100", null);
 
     public Task<(JsonNode? Body, string? Error)> SearchCitiesAsync(string search) =>
-        SendAsync(HttpMethod.Get, "/api/v1/rest/city?page=1&limit=20&searchKey=" + Uri.EscapeDataString(search), null);
+        SendAsync(HttpMethod.Get, "/api/v1/rest/city?page=1&limit=100&searchKey=" + Uri.EscapeDataString(search), null);
 
     // Mapit names found for our Arabic city names, kept for the life of the server.
     private static readonly ConcurrentDictionary<string, string> CityCache = new();
@@ -61,7 +61,8 @@ public class MapitService
 
         // Mapit's search is a plain "contains", so a spelling difference hides the city:
         // try the name as written, then normalized, then a short start of it.
-        var searches = new[] { wanted, key, StripAl(key).Length >= 3 ? StripAl(key)[..Math.Min(4, StripAl(key).Length)] : key }
+        var core = StripAl(key);
+        var searches = new[] { wanted, key, core.Length >= 3 ? core[..3] : key }
             .Distinct()
             .ToList();
         string? lastError = null;
@@ -76,7 +77,7 @@ public class MapitService
                 var nameAr = NormalizeArabic(city?["name_ar"]?.ToString());
                 var nameEn = city?["name_en"]?.ToString();
 
-                if (!string.IsNullOrWhiteSpace(nameEn) && (nameAr == key || StripAl(nameAr) == StripAl(key)))
+                if (!string.IsNullOrWhiteSpace(nameEn) && SameCity(nameAr, key))
                 {
                     CityCache[key] = nameEn;
                     return (nameEn, null);
@@ -98,6 +99,10 @@ public class MapitService
 
         return string.Join(' ', value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
+
+    // Equal after dropping a leading "ال" and the spaces (ابو عريش / ابوعريش).
+    private static bool SameCity(string left, string right) =>
+        StripAl(left).Replace(" ", "") == StripAl(right).Replace(" ", "");
 
     // "اليدمة" and "يدمة" are the same place.
     private static string StripAl(string value) =>
