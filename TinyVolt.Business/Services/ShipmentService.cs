@@ -188,7 +188,7 @@ public class ShipmentService
             {
                 foreach (var o in options)
                 {
-                    names.Add($"{o?["deliveryOptionName"] ?? o?["deliveryCompanyName"]} · {o?["price"]} ريال");
+                    names.Add($"{o?["deliveryOptionName"] ?? o?["deliveryCompanyName"]} · {o?["price"]} ريال · {o?["pickupDropoff"]} · {o?["avgDeliveryTime"]}");
                 }
 
                 Step(true, $"شركات الشحن المتاحة: {options.Count}");
