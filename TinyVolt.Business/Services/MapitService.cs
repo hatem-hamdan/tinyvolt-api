@@ -120,6 +120,65 @@ public class MapitService
         return SendAsync(HttpMethod.Post, "/api/v1/rest/order/price-calculator", body);
     }
 
+    // Creates the order on Mapit (status PENDING, no shipment yet). Returns Mapit's orderId.
+    public async Task<(string? OrderId, string? Error)> CreateOrderAsync(JsonObject order)
+    {
+        order["warehouse"] = _settings.WarehouseId;
+        order["boxes"] = new JsonArray(Box());
+        var (body, error) = await SendAsync(HttpMethod.Post, "/api/v1/rest/order", order);
+        return (body?["orderId"]?.ToString(), error ?? (body?["orderId"] is null ? "Mapit returned no order id." : null));
+    }
+
+    // The carriers that can take this order, cheapest first.
+    public async Task<(JsonArray? Options, string? Error)> DeliveryOptionsAsync(string mapitOrderId)
+    {
+        var (body, error) = await SendAsync(HttpMethod.Get, $"/api/v1/rest/order/{Uri.EscapeDataString(mapitOrderId)}/delivery-options", null);
+        return (body?["deliveryCompany"] as JsonArray, error);
+    }
+
+    public async Task<string?> CreateShipmentAsync(string mapitOrderId, JsonNode deliveryOptionId)
+    {
+        var body = new JsonObject
+        {
+            ["orderId"] = mapitOrderId,
+            ["deliveryOptionId"] = deliveryOptionId.DeepClone()
+        };
+
+        var (_, error) = await SendAsync(HttpMethod.Post, "/api/v1/rest/shipment", body);
+        return error;
+    }
+
+    // Only before the carrier picks it up (else Mapit answers 764).
+    public async Task<string?> CancelShipmentAsync(string shipmentIdOrTracking)
+    {
+        var (_, error) = await SendAsync(HttpMethod.Put, "/api/v1/rest/shipment/cancel", new JsonObject { ["shipmentId"] = shipmentIdOrTracking });
+        return error;
+    }
+
+    // Only for an order with no shipment.
+    public async Task<string?> CancelOrderAsync(string mapitOrderId)
+    {
+        var (_, error) = await SendAsync(HttpMethod.Put, "/api/v1/rest/order/cancel", new JsonObject { ["orderId"] = mapitOrderId });
+        return error;
+    }
+
+    // The carrier to use: the preferred one (J&T by default) when it is offered,
+    // otherwise the cheapest door delivery (serviceType "express") that can collect the amount.
+    public JsonNode? PickOption(JsonArray options, decimal amountToCollect)
+    {
+        bool CanCollect(JsonNode? o) =>
+            amountToCollect <= 0
+            || o?["maxCODValue"] is null
+            || (decimal.TryParse(o["maxCODValue"]!.ToString(), out var max) && max >= amountToCollect);
+
+        var express = options
+            .Where(o => string.Equals(o?["serviceType"]?.ToString(), "express", StringComparison.OrdinalIgnoreCase) && CanCollect(o))
+            .ToList();
+
+        return express.FirstOrDefault(o => string.Equals(o?["deliveryCompanyName"]?.ToString(), _settings.PreferredCompany, StringComparison.OrdinalIgnoreCase))
+            ?? express.FirstOrDefault();
+    }
+
     private JsonObject Box() => new()
     {
         ["dimensions"] = new JsonObject

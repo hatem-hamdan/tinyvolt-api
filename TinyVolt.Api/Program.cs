@@ -51,6 +51,7 @@ builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<PayPalService>();
 builder.Services.AddScoped<TuwaiqPayService>();
 builder.Services.AddScoped<MapitService>();
+builder.Services.AddScoped<ShipmentService>();
 builder.Services.AddScoped<ReturnService>();
 builder.Services.AddScoped<ActivityService>();
 builder.Services.AddScoped<TikTokEventsService>();
@@ -235,6 +236,20 @@ await using (var scope = app.Services.CreateAsyncScope())
             ALTER TABLE dbo.Orders ADD TuwaiqBillId bigint NULL;
         IF COL_LENGTH(N'dbo.Orders', N'AdsPayload') IS NULL
             ALTER TABLE dbo.Orders ADD AdsPayload nvarchar(1200) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'MapitOrderId') IS NULL
+            ALTER TABLE dbo.Orders ADD MapitOrderId nvarchar(40) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'MapitShipmentId') IS NULL
+            ALTER TABLE dbo.Orders ADD MapitShipmentId nvarchar(40) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'ShipmentStatus') IS NULL
+            ALTER TABLE dbo.Orders ADD ShipmentStatus nvarchar(30) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'ShipmentCompany') IS NULL
+            ALTER TABLE dbo.Orders ADD ShipmentCompany nvarchar(80) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'TrackingUrl') IS NULL
+            ALTER TABLE dbo.Orders ADD TrackingUrl nvarchar(400) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'AwbUrl') IS NULL
+            ALTER TABLE dbo.Orders ADD AwbUrl nvarchar(400) NULL;
+        IF COL_LENGTH(N'dbo.Orders', N'ShipmentError') IS NULL
+            ALTER TABLE dbo.Orders ADD ShipmentError nvarchar(300) NULL;
         IF COL_LENGTH(N'dbo.Orders', N'District') IS NULL
             ALTER TABLE dbo.Orders ADD District nvarchar(60) NULL;
         IF COL_LENGTH(N'dbo.Orders', N'DeliveredAt') IS NULL
@@ -483,41 +498,5 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapControllers();
-
-// TEMP (Dec 2026): check every city of the store against Mapit's city list and log the
-// ones with no exact match. Removed once the city mapping is settled.
-_ = Task.Run(async () =>
-{
-    await Task.Delay(TimeSpan.FromSeconds(5));
-    using var scope = app.Services.CreateScope();
-    var mapit = scope.ServiceProvider.GetRequiredService<MapitService>();
-    var log = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("MapitProbe");
-
-    if (!mapit.IsConfigured)
-    {
-        log.LogWarning("MAPITCITY no api key");
-        return;
-    }
-
-    var cities = SaudiAddress.Regions.Values.SelectMany(list => list).Distinct().ToList();
-    var missing = new List<string>();
-
-    foreach (var city in cities)
-    {
-        var (nameEn, _) = await mapit.FindCityAsync(city);
-
-        if (nameEn is null)
-        {
-            var (found, _) = await mapit.SearchCitiesAsync(city.Length > 3 ? city[..4] : city);
-            var near = string.Join(" | ", (found?["docs"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
-                .Take(6).Select(c => $"{c?["name_en"]}/{c?["name_ar"]}"));
-            missing.Add(city);
-            log.LogInformation("MAPITCITY miss {City} -> near: {Near}", city, near);
-        }
-    }
-
-    log.LogInformation("MAPITCITY done: {Matched}/{Total} matched, missing: {Missing}",
-        cities.Count - missing.Count, cities.Count, string.Join("، ", missing));
-});
 
 app.Run();

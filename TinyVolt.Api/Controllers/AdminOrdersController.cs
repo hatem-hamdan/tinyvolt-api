@@ -14,10 +14,12 @@ namespace TinyVolt.Api.Controllers;
 public class AdminOrdersController : ControllerBase
 {
     private readonly OrderService _orders;
+    private readonly ShipmentService _shipments;
 
-    public AdminOrdersController(OrderService orders)
+    public AdminOrdersController(OrderService orders, ShipmentService shipments)
     {
         _orders = orders;
+        _shipments = shipments;
     }
 
     [HttpGet]
@@ -76,6 +78,37 @@ public class AdminOrdersController : ControllerBase
                 "Order not found." => NotFound(new { message = error }),
                 _ => BadRequest(new { message = error })
             };
+        }
+
+        // Cancelled here: cancel the shipment on Mapit too (it records its own problems).
+        if (request.Status == "Cancelled")
+        {
+            await _shipments.CancelForOrderAsync(order.OrderNumber);
+            (order, _) = await _orders.GetByNumberForAdminAsync(userId, orderNumber);
+        }
+
+        return Ok(order);
+    }
+
+    // The "create shipment" button: sends the order to Mapit and books the carrier.
+    [HttpPost("{orderNumber}/ship")]
+    public async Task<IActionResult> Ship(string orderNumber)
+    {
+        if (!TryGetUserId(out var userId))
+        {
+            return Unauthorized();
+        }
+
+        if (!await _shipments.IsAdminAsync(userId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Not allowed." });
+        }
+
+        var (order, error) = await _shipments.ShipAsync(orderNumber);
+
+        if (error is not null)
+        {
+            return BadRequest(new { message = error, order });
         }
 
         return Ok(order);

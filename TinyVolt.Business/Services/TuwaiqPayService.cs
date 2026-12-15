@@ -20,6 +20,7 @@ public class TuwaiqPayService
     private readonly SnapEventsService _snap;
     private readonly IHttpClientFactory _http;
     private readonly ILogger<TuwaiqPayService> _log;
+    private readonly ShipmentService _shipments;
 
     public TuwaiqPayService(
         TuwaiqPaySettings settings,
@@ -27,8 +28,10 @@ public class TuwaiqPayService
         TikTokEventsService tiktok,
         SnapEventsService snap,
         IHttpClientFactory http,
-        ILogger<TuwaiqPayService> log)
+        ILogger<TuwaiqPayService> log,
+        ShipmentService shipments)
     {
+        _shipments = shipments;
         _settings = settings;
         _orders = orders;
         _tiktok = tiktok;
@@ -145,6 +148,20 @@ public class TuwaiqPayService
         catch (Exception ex)
         {
             _log.LogWarning(ex, "TuwaiqPay ads tracking failed for {OrderNumber}", order.OrderNumber);
+        }
+
+        // Paid, so the order is real: book the carrier now. A failure is saved on the
+        // order for the admin and never turns the payment notice into an error.
+        if (_shipments.AutoShipPaid)
+        {
+            try
+            {
+                await _shipments.ShipAsync(order.OrderNumber);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Auto shipment failed for {OrderNumber}", order.OrderNumber);
+            }
         }
 
         return (true, null);

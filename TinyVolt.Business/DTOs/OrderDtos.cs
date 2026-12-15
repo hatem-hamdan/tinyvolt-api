@@ -178,6 +178,16 @@ public class OrderDto
     // Cancelled after a card payment, and the money is not sent back yet.
     public bool NeedsRefund { get; set; }
 
+    public string? ShipmentStatus { get; set; }
+
+    public string? ShipmentCompany { get; set; }
+
+    public string? TrackingUrl { get; set; }
+
+    public string? AwbUrl { get; set; }
+
+    public string? ShipmentError { get; set; }
+
     public List<OrderItemDto> Items { get; set; } = new();
 
     public List<ReturnDto> Returns { get; set; } = new();

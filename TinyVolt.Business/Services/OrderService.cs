@@ -915,7 +915,7 @@ public class OrderService
         && order.PaymentMethod == "TuwaiqPay"
         && string.Equals(order.TampayStatus, "paid", StringComparison.OrdinalIgnoreCase);
 
-    private static OrderDto ToDto(Order order) => new()
+    internal static OrderDto ToDto(Order order) => new()
     {
         OrderNumber = order.OrderNumber,
         FullName = order.FullName,
@@ -938,6 +938,11 @@ public class OrderService
         CancelledAt = order.CancelledAt,
         RefundedAt = order.RefundedAt,
         NeedsRefund = NeedsRefund(order),
+        ShipmentStatus = order.ShipmentStatus,
+        ShipmentCompany = order.ShipmentCompany,
+        TrackingUrl = order.TrackingUrl,
+        AwbUrl = order.AwbUrl,
+        ShipmentError = order.ShipmentError,
         Items = order.Items
             .OrderBy(i => i.OrderItemID)
             .Select(i => new OrderItemDto

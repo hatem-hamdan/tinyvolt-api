@@ -23,6 +23,7 @@ public class OrdersController : ControllerBase
     private readonly TikTokEventsService _tiktok;
     private readonly SnapEventsService _snap;
     private readonly OrderLinks _links;
+    private readonly ShipmentService _shipments;
 
     public OrdersController(
         OrderService orders,
@@ -33,9 +34,11 @@ public class OrdersController : ControllerBase
         ReturnService returns,
         TikTokEventsService tiktok,
         SnapEventsService snap,
-        OrderLinks links)
+        OrderLinks links,
+        ShipmentService shipments)
     {
         _links = links;
+        _shipments = shipments;
         _orders = orders;
         _paypal = paypal;
         _paypalSettings = paypalSettings;
@@ -277,6 +280,16 @@ public class OrdersController : ControllerBase
             return error == "Order not found."
                 ? NotFound(new { message = error })
                 : BadRequest(new { message = error });
+        }
+
+        // Cancel the shipment on Mapit too, so the carrier does not come.
+        try
+        {
+            await _shipments.CancelForOrderAsync(order.OrderNumber);
+        }
+        catch
+        {
+            // The customer's cancel stands; the admin board shows the shipment problem.
         }
 
         return Ok(Keyed(order));

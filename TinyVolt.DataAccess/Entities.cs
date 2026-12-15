@@ -135,6 +135,24 @@ public class Order
     // Set by the admin once a cancelled card payment has been sent back by hand.
     public DateTime? RefundedAt { get; set; }
 
+    // Shipping through Mapit. MapitOrderId: the order on Mapit's side.
+    // MapitShipmentId, TrackingUrl and AwbUrl come later in Mapit's webhook.
+    public string? MapitOrderId { get; set; }
+
+    public string? MapitShipmentId { get; set; }
+
+    // CREATED (we asked Mapit), then Mapit's own: AWAITING_PICKUP, CURRENTLY_SHIPPING,
+    // DELIVERED, RETURNED, CANCELED, FAILED. ERROR: our attempt failed, see ShipmentError.
+    public string? ShipmentStatus { get; set; }
+
+    public string? ShipmentCompany { get; set; }
+
+    public string? TrackingUrl { get; set; }
+
+    public string? AwbUrl { get; set; }
+
+    public string? ShipmentError { get; set; }
+
     public User? User { get; set; }
 
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
