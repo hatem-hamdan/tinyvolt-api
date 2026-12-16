@@ -14,8 +14,10 @@ public class MapitSettings
     // The carrier picked when Mapit offers it (deliveryCompanyName): Aramex, the owner's choice (cheaper than J&T, picks up from the store, known to COD customers). Mapit__PreferredCompany.
     public string PreferredCompany { get; set; } = "aramex";
 
-    // Paid (Tuwaiq) orders get their shipment right after payment.
-    public bool AutoShipPaid { get; set; } = true;
+    // Paid (Tuwaiq) orders also wait for the admin's "create shipment" button (the owner's
+    // choice: he prepares the parcel first, then calls the courier). Mapit__AutoShipPaid=true
+    // ships them right after payment again.
+    public bool AutoShipPaid { get; set; } = false;
 
     // COD orders wait for the admin's "create shipment" button (the owner's choice), so a
     // fake order costs nothing. Mapit__AutoShipCod=true ships them as soon as they are placed.
