@@ -8,7 +8,7 @@ namespace TinyVolt.Business.Services;
 
 public class ReturnService
 {
-    public const int WindowDays = 3;
+    public const int WindowDays = 7; // Saudi e-commerce law: 7 days from delivery
 
     private readonly TinyVoltContext _db;
     private readonly OrderService _orders;
@@ -39,7 +39,7 @@ public class ReturnService
             return (null, "Order not found.");
         }
 
-        // A defect is reported after the parcel arrives, within 3 days of delivery.
+        // A return (a defect, or an unused piece) is asked for after delivery, within 7 days.
         if (order.Status != "Delivered")
         {
             return (null, "Returns open once the order is delivered.");
@@ -49,7 +49,7 @@ public class ReturnService
 
         if (deliveredAt < DateTime.UtcNow.AddDays(-WindowDays))
         {
-            return (null, "This order is outside the 3-day return window.");
+            return (null, "This order is outside the 7-day return window.");
         }
 
         var wanted = request.Items
