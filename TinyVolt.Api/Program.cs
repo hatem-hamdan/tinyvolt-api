@@ -427,6 +427,21 @@ await using (var scope = app.Services.CreateAsyncScope())
             UPDATE dbo.Variants SET Stock = 100 WHERE Capacity = N'4000 mAh';
             INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'Stock2000One', N'1');
         END
+        -- Dec 16 2026: clean start before ads, the owner's choice. Every order so far was a
+        -- test: remove orders, returns, visits and cart events; stock back to the start.
+        -- Users, products, prices and settings stay. Runs once.
+        IF NOT EXISTS (SELECT 1 FROM dbo.StoreSettings WHERE SettingKey = N'CleanStartDec16')
+        BEGIN
+            DELETE FROM dbo.ReturnItems;
+            DELETE FROM dbo.Returns;
+            DELETE FROM dbo.OrderItems;
+            DELETE FROM dbo.Orders;
+            DELETE FROM dbo.Visits;
+            DELETE FROM dbo.CartEvents;
+            UPDATE dbo.Variants SET Stock = 1 WHERE Capacity = N'2000 mAh' AND Color IN (N'Black', N'White');
+            UPDATE dbo.Variants SET Stock = 100 WHERE Capacity = N'4000 mAh';
+            INSERT INTO dbo.StoreSettings (SettingKey, SettingValue) VALUES (N'CleanStartDec16', N'1');
+        END
         """;
     await command.ExecuteNonQueryAsync();
 

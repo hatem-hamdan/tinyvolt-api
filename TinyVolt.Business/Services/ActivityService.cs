@@ -24,6 +24,12 @@ public class ActivityService
             return;
         }
 
+        // The owner's own devices (remembered when the admin board opens) are not visitors.
+        if ((await ReadOwnerIpsAsync()).Contains(ip))
+        {
+            return;
+        }
+
         var since = DateTime.UtcNow.AddHours(-6);
 
         if (await _db.Visits.AnyAsync(v => v.IpAddress == ip && v.CreatedAt >= since))
@@ -56,6 +62,11 @@ public class ActivityService
         var ip = CleanIp(ipAddress);
 
         if (userId is not null && await IsAdminAsync(userId))
+        {
+            return (true, null);
+        }
+
+        if ((await ReadOwnerIpsAsync()).Contains(ip))
         {
             return (true, null);
         }
