@@ -11,7 +11,7 @@ public class OrderService
     public const decimal CodShippingSar = 17m;
 
     // Off the item total when a Saudi order has two pieces or more. Same value in catalog.js ARABIC_BUNDLE_OFF.
-    public const decimal BundleOffSar = 19m;
+    public const decimal BundleOffSar = 29m;
 
     // Tuwaiq's fee, passed to the customer. Kept in ShippingAmount (the extra charge
     // for the chosen payment method); the store labels it "رسوم خدمة" for TuwaiqPay.
