@@ -24,6 +24,7 @@ public class OrdersController : ControllerBase
     private readonly SnapEventsService _snap;
     private readonly OrderLinks _links;
     private readonly ShipmentService _shipments;
+    private readonly ActivityService _activity;
 
     public OrdersController(
         OrderService orders,
@@ -35,8 +36,10 @@ public class OrdersController : ControllerBase
         TikTokEventsService tiktok,
         SnapEventsService snap,
         OrderLinks links,
-        ShipmentService shipments)
+        ShipmentService shipments,
+        ActivityService activity)
     {
+        _activity = activity;
         _links = links;
         _shipments = shipments;
         _orders = orders;
@@ -172,9 +175,13 @@ public class OrdersController : ControllerBase
 
         try
         {
-            await Task.WhenAll(
-                _tiktok.SendPurchaseAsync(order, ip, userAgent, request.Ttclid, request.Ttp, request.PageUrl),
-                _snap.SendPurchaseAsync(order, ip, userAgent, request.ScClickId, request.ScCookie1, request.PageUrl));
+            // The owner's test orders are not reported as sales to the ads.
+            if (!await _activity.IsOwnerAsync(ip, userId))
+            {
+                await Task.WhenAll(
+                    _tiktok.SendPurchaseAsync(order, ip, userAgent, request.Ttclid, request.Ttp, request.PageUrl),
+                    _snap.SendPurchaseAsync(order, ip, userAgent, request.ScClickId, request.ScCookie1, request.PageUrl));
+            }
         }
         catch (Exception)
         {

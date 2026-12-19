@@ -21,6 +21,7 @@ public class TuwaiqPayService
     private readonly IHttpClientFactory _http;
     private readonly ILogger<TuwaiqPayService> _log;
     private readonly ShipmentService _shipments;
+    private readonly ActivityService _activity;
 
     public TuwaiqPayService(
         TuwaiqPaySettings settings,
@@ -29,8 +30,10 @@ public class TuwaiqPayService
         SnapEventsService snap,
         IHttpClientFactory http,
         ILogger<TuwaiqPayService> log,
-        ShipmentService shipments)
+        ShipmentService shipments,
+        ActivityService activity)
     {
+        _activity = activity;
         _shipments = shipments;
         _settings = settings;
         _orders = orders;
@@ -141,9 +144,13 @@ public class TuwaiqPayService
 
         try
         {
-            await Task.WhenAll(
-                _tiktok.SendPurchaseAsync(order, ip, userAgent, ads?.Ttclid, ads?.Ttp, ads?.PageUrl),
-                _snap.SendPurchaseAsync(order, ip, userAgent, ads?.ScClickId, ads?.ScCookie1, ads?.PageUrl));
+            // The owner's test payments are not reported as sales to the ads.
+            if (!await _activity.IsOwnerOrderAsync(order.OrderNumber, ip))
+            {
+                await Task.WhenAll(
+                    _tiktok.SendPurchaseAsync(order, ip, userAgent, ads?.Ttclid, ads?.Ttp, ads?.PageUrl),
+                    _snap.SendPurchaseAsync(order, ip, userAgent, ads?.ScClickId, ads?.ScCookie1, ads?.PageUrl));
+            }
         }
         catch (Exception ex)
         {

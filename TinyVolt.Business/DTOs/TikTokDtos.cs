@@ -30,6 +30,13 @@ public class TikTokBrowserEvent
     [StringLength(200)]
     public string? Ttp { get; set; }
 
+    // Snap click id and cookie, so the same event can also go to Snap from the server.
+    [StringLength(200)]
+    public string? ScClickId { get; set; }
+
+    [StringLength(200)]
+    public string? ScCookie1 { get; set; }
+
     [MaxLength(8)]
     public List<TikTokContent> Contents { get; set; } = new();
 }

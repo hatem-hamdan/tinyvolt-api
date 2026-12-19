@@ -45,6 +45,31 @@ public class ActivityService
         await _db.SaveChangesAsync();
     }
 
+    // The owner (admin account, or one of the owner's remembered internet connections).
+    // Ad events from the owner are not sent, so tests don't count as customers.
+    public async Task<bool> IsOwnerAsync(string ipAddress, int? userId)
+    {
+        if (await IsAdminAsync(userId))
+        {
+            return true;
+        }
+
+        var ip = CleanIp(ipAddress);
+        return ip != "unknown" && (await ReadOwnerIpsAsync()).Contains(ip);
+    }
+
+    // Same check for an order: placed by the admin account, or from an owner connection.
+    public async Task<bool> IsOwnerOrderAsync(string orderNumber, string? ipAddress)
+    {
+        var userId = await _db.Orders
+            .AsNoTracking()
+            .Where(o => o.OrderNumber == orderNumber)
+            .Select(o => (int?)o.UserID)
+            .FirstOrDefaultAsync();
+
+        return await IsOwnerAsync(ipAddress ?? "", userId);
+    }
+
     public async Task<(bool Ok, string? Error)> RecordCartAsync(CartEventRequest request, string ipAddress, int? userId)
     {
         var variantExists = await _db.Variants.AnyAsync(v => v.VariantID == request.VariantID);
