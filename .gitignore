@@ -2,3 +2,6 @@ bin/
 obj/
 appsettings.Development.json
 TinyVolt.Web/
+
+# local notes
+PROJECT_NOTES.md
